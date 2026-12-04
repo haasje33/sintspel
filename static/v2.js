@@ -267,6 +267,7 @@ function phoneGame(g){const r=round(),cid=g.category;
  }
  else if(cid==='taboo'){
    if(r.performer===state.me)content=`<h2>Jij omschrijft!</h2><div class="secret-word">${html(r.word||'')}</div><p>Verboden woorden:</p><div class="banned-words">${(r.banned||[]).map(w=>pill(html(w))).join('')}</div>${r.deadline?'<div class="waiting">De timer loopt. Succes!</div>':button('v2_start_timer','⏱ Start de timer','gold')}`;
+   else if(r.my_correct)content=`<div class="message guessed">🎉 <strong>Goed geraden!</strong><br>Jouw antwoord: <b>${html(r.my_attempts?.[r.my_attempts.length-1]||'')}</b>. Wacht tot de ronde voorbij is.</div>`;
    else content=`<h2>Raad het woord</h2><p>Typ meerdere pogingen. Goed gespeld hoeft niet perfect te zijn.</p><div class="timer-small" data-countdown="${r.deadline||''}">${r.deadline?'01:00':'Wacht tot de omschrijver start…'}</div>${r.deadline?`<input id="guess" class="text-input large-text" placeholder="Jouw gok…"/>${button('send_guess','✓ Verstuur gok','gold')}<p class="small subtle">${(r.my_attempts||[]).length} pogingen verstuurd.</p>`:''}`;
  }
  return `<div class="stage-card phone-stage">${topGame(g)}<h1>${cat(cid).name}</h1>${content}</div>`;
@@ -352,7 +353,7 @@ function legacyContent(){const mode=state.show?.mode||'setup';let content='';
 function renderHash(){const s=state,sh=s?.show,g=sh?.game,r=g?.current;
  if(!sh)return 'none';
  const seats=s?.players?.map(p=>[p.name,p.joined]);
- if(isPhone)return JSON.stringify([sh.mode,sh.spin_player,sh.enabled_games,sh.disabled_games,sh.gift,g?.category,g?.phase,g?.index,r?.stage,r?.my_answer,r?.my_vote,r?.my_attempts?.length,r?.deadline,r?.chooser,r?.investigator,r?.guess,sh.grocery?.phase,sh.grocery?.my_response?.length,s?.me,s?.me?null:seats,sh.has_story?.[s?.me],sh.stories_needed]);
+ if(isPhone)return JSON.stringify([sh.mode,sh.spin_player,sh.enabled_games,sh.disabled_games,sh.gift,g?.category,g?.phase,g?.index,r?.stage,r?.my_answer,r?.my_vote,r?.my_attempts?.length,r?.my_correct,r?.deadline,r?.chooser,r?.investigator,r?.guess,sh.grocery?.phase,sh.grocery?.my_response?.length,s?.me,s?.me?null:seats,sh.has_story?.[s?.me],sh.stories_needed]);
  return JSON.stringify([sh.mode,sh.spin_player,sh.enabled_games,sh.disabled_games,sh.gift,sh.bag,sh.regular_completed,g?.category,g?.phase,g?.index,g?.scores,r?.stage,r?.submitted,r?.voted,r?.deadline,r?.revealed,r?.all_answers,r?.all_attempts,r?.attempt_count,r?.questions_used,sh.grocery?.phase,sh.grocery?.responses_count,sh.grocery?.review,seats,sh.hitster_count,sh.has_story,sh.stories_needed,revealedWord]);
 }
 function setCountdowns(){document.querySelectorAll('[data-countdown]').forEach(el=>{
@@ -370,8 +371,10 @@ function animateClassic(){const el=$('[data-classic="reveal"]');if(!el)return;
  const map=place==='left'?[1,2,0]:place==='right'?[0,1,2]:[0,2,1];
  cols.forEach((c,i)=>c.style.setProperty('--slot',i===0?0:i===1?2:1));
  const flip=el.querySelector('.card-flip');flip?.classList.remove('revealed');
- requestAnimationFrame(()=>requestAnimationFrame(()=>{cols.forEach((c,i)=>c.style.setProperty('--slot',map[i]));
-  setTimeout(()=>flip?.classList.add('revealed'),380);}));
+ // setTimeout instead of requestAnimationFrame: rAF is paused in background tabs,
+ // which would leave the hidden card stuck in the middle.
+ setTimeout(()=>{cols.forEach((c,i)=>c.style.setProperty('--slot',map[i]));
+  setTimeout(()=>flip?.classList.add('revealed'),380);},60);
 }
 function afterRender(){setCountdowns();if(page==='screen'){tvAfterRender();return;}if(state?.show?.mode==='game'&&game()?.phase==='reveal'&&game()?.category==='classic'){
  const marker=`${game().category}-${game().index}-${game().phase}`;
@@ -472,7 +475,7 @@ async function act(b){if(busy)return;const action=b.dataset.act;busy=true;b.disa
    await send(action,{value:b.dataset.value});
   }else if(action==='send_guess'){
    const value=gatherValue(action,b);if(!value?.trim())throw Error('Vul eerst een gok in.');
-   await send('v2_guess',{value});
+   const res=await send('v2_guess',{value});if(!res?.correct)toast('Nog niet goed, probeer opnieuw!');
   }else if(action==='send_groceries'){
    await send('v2_grocery_answer',{value:$('#groceries-answer')?.value||''});
   }else if(action==='save_story'){

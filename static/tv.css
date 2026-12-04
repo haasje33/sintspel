@@ -63,7 +63,7 @@ html.tv-display #app{position:fixed;inset:0}
 .tv-choice.era span{font-size:59px;font-weight:700;color:var(--tv-cream);margin-top:40px}
 
 /* ---- song cards (Muziek Classic / Quiz) ---- */
-.tv-song{width:595px;height:628px;border-radius:25px;overflow:hidden;transition:left .9s cubic-bezier(.6,.05,.3,1)}
+.tv-song{width:595px;height:628px;border-radius:25px;overflow:hidden}
 .tv-song-front{position:absolute;inset:0;border:6px solid var(--tv-lightgold);border-radius:25px;background:var(--bg,#78c7ed);
  box-shadow:0 20px 34px rgba(0,0,0,.38);color:var(--tv-ink);text-align:center;overflow:hidden}
 .tv-song-front::before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:rgba(255,242,216,.55)}
@@ -79,6 +79,10 @@ html.tv-display #app{position:fixed;inset:0}
 .tv-flip .tv-song-front,.tv-flip .tv-song-back{backface-visibility:hidden}
 .tv-flip .tv-song-front{transform:rotateY(180deg)}
 .tv-flip.revealed .tv-flip-inner{transform:rotateY(180deg)}
+.tv-song.slide{animation:tv-slide .9s cubic-bezier(.6,.05,.3,1) .3s both}
+@keyframes tv-slide{from{left:var(--from)}}
+.tv-flip.flip-late .tv-flip-inner{transition:none;animation:tv-flip 1s cubic-bezier(.5,.1,.3,1) 1.3s both}
+@keyframes tv-flip{from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
 .tv-axis{left:335px;top:1095px;width:1890px;height:9px;border-radius:4px;background:var(--tv-gold)}
 .tv-axis-dot{top:1082px;width:36px;height:36px}
 .tv-mark{left:1238px;top:1107px;width:115px;height:117px;text-align:center;font-size:85px;color:var(--tv-gold)}
@@ -219,4 +223,4 @@ html.tv-display .tv-pcard-frame.playing-card{width:405px;height:605px;aspect-rat
 .tv-well h2{margin:0;font-size:110px;color:var(--tv-gold)}
 .tv-well p{margin:0;font-size:56px;font-weight:700;color:var(--tv-cream);max-width:1800px}
 .tv-legacy{overflow:auto}
-@media (prefers-reduced-motion:reduce){.tv-wheel-rot.spin{animation-duration:.01s}.tv-wheel-result{animation-delay:0s}.tv-alarm-wash,.tv-flare,.tv-rim,.tv-siren{animation:none}.tv-qwheel-rot.spin{animation-duration:.01s}.tv-song,.tv-flip .tv-flip-inner{transition:none}}
+@media (prefers-reduced-motion:reduce){.tv-song.slide,.tv-flip.flip-late .tv-flip-inner{animation-duration:.01s;animation-delay:0s}.tv-wheel-rot.spin{animation-duration:.01s}.tv-wheel-result{animation-delay:0s}.tv-alarm-wash,.tv-flare,.tv-rim,.tv-siren{animation:none}.tv-qwheel-rot.spin{animation-duration:.01s}.tv-song,.tv-flip .tv-flip-inner{transition:none}}

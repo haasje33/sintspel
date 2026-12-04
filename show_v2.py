@@ -264,27 +264,35 @@ def choose_hidden(s,cards):
 
 
 def find_classic(s,level,select=True):
+    """Pick a hidden card and two reference cards for Muziek Classic.
+
+    The correct answer (left, middle or right) is drawn first, uniformly, and
+    only triples with that answer are accepted. Without this, 'middle' came up
+    in 40-45% of medium/hard rounds, which players quickly notice.
+    """
     cards=s.get('hitster_cards',[])
     if len(cards)<3:return None
     sh=ensure(s)
     unseen=[c for c in cards if c['id'] not in sh['used_hidden']]
     if not unseen:unseen=cards
-    candidates=[]
+    targets=RNG.sample(['left','middle','right'],3)  # preferred answer first, then fallbacks
+    found={t:[] for t in targets}
     # Rejection sampling is more efficient than all O(N^3) triples for 100+ cards.
-    for _ in range(4000):
+    for _ in range(6000):
         h=RNG.choice(unseen)
         r=RNG.sample([c for c in cards if c['id']!=h['id']],2)
         years=sorted([h['year'],r[0]['year'],r[1]['year']])
         if len(set(years))<3:continue
         close=min(abs(h['year']-r[0]['year']),abs(h['year']-r[1]['year']))
         span=years[2]-years[0]
-        ok=CLASSIC_LEVELS[level](close,span)
-        if ok:
-            candidates.append((h,r))
-            if len(candidates)>=18:break
-    if not candidates:return None
+        if not CLASSIC_LEVELS[level](close,span):continue
+        pos=['left','middle','right'][sum(c['year']<h['year'] for c in r)]
+        found[pos].append((h,r))
+        if len(found[targets[0]])>=12:break
+    chosen=next((found[t] for t in targets if found[t]),None)
+    if not chosen:return None
     if not select:return True
-    h,r=RNG.choice(candidates)
+    h,r=RNG.choice(chosen)
     ref=sorted(r,key=lambda c:c['year'])
     pos=['left','middle','right'][sum(c['year']<h['year'] for c in ref)]
     if h['id'] not in sh['used_hidden']:sh['used_hidden'].append(h['id'])
@@ -929,6 +937,7 @@ def submit(s,payload,pid,save):
         value=str(payload.get('value','')).strip()[:100]
         if not value:raise ValueError('Typ een antwoord.')
         bucket=r.setdefault('attempts',{}).setdefault(pid,[])
+        if taboo_guessed(r,pid):raise ValueError('Je hebt het woord al geraden!')
         if len(bucket)<20:bucket.append(value)
         save();return {'correct':same_answer(value,r['word'],'title',r['aliases'])}
     if act=='v2_answer':
@@ -962,6 +971,11 @@ def submit(s,payload,pid,save):
         r['answer'][pid]=value
         save();return {'saved':True}
     raise ValueError('Onbekende speleractie.')
+
+
+def taboo_guessed(r,pid):
+    """True once one of this player's guesses matches the secret word."""
+    return any(same_answer(a,r['word'],'title',r.get('aliases')) for a in r.get('attempts',{}).get(pid,[]))
 
 
 def masked_round(s,g,r,is_admin,pid):
@@ -1011,6 +1025,7 @@ def masked_round(s,g,r,is_admin,pid):
         out['my_answer']=r.get('answer',{}).get(pid)
         out['my_vote']=r.get('votes',{}).get(pid)
         out['my_attempts']=r.get('attempts',{}).get(pid,[])
+        if cat=='taboo':out['my_correct']=taboo_guessed(r,pid)
         if cat=='three' and pid==r.get('investigator') and r.get('guess'):out['guess']=r['guess']
     if cat=='three' and phase=='review':out['owner']=r['owner'];out['guess']=r.get('guess')
     if r.get('revealed') and (cat!='three' or phase=='review'):

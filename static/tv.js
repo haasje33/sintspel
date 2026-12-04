@@ -69,12 +69,17 @@ const SLOT_X=[231.5,983.5,1733.5],DOT_X=[511,1263,2013];
 function classicSlots(r,ended){ // returns [refA slot, refB slot, hidden slot]
  if(!ended)return [0,2,1];
  return {left:[1,2,0],middle:[0,2,1],right:[0,1,2]}[r.correct]||[0,2,1];}
+let classicAnimated='';
 function tvClassic(g){const r=round(),ended=g.phase==='reveal';const [a,b,h]=classicSlots(r,ended);
+ // Reveal: pure CSS (no requestAnimationFrame, which TV browsers or background tabs may pause).
+ // The slide/flip plays once per round; later re-renders show the end state directly.
+ const marker=`${g.index}-${r.card_id}`,animate=ended&&classicAnimated!==marker;if(ended)classicAnimated=marker;
+ const start=[0,2,1];
  const lvl=LEVELS.find(l=>l[0]===r.level);
- const card=(slot,inner,extra='')=>`<div class="tv-abs tv-song ${extra}" style="left:${SLOT_X[slot]}px;top:422px" data-slot="${slot}">${inner}</div>`;
+ const card=(slot,inner,extra='',k=0)=>`<div class="tv-abs tv-song ${extra} ${animate?'slide':''}" style="left:${SLOT_X[slot]}px;top:422px;--from:${SLOT_X[start[k]]}px" data-slot="${slot}">${inner}</div>`;
  return tvFrame(`${lvl?`<div class="tv-abs" style="left:560px;width:1440px;top:328px;text-align:center;font-size:56px;color:${lvl[3]}">${lvl[1]} · ${lvl[2]} ${lvl[2]==='1'?'PUNT':'PUNTEN'}</div>`:''}
- ${card(a,songFront(r.ref[0],0))}${card(b,songFront(r.ref[1],2))}
- ${card(h,`<div class="tv-flip-inner">${songBack(r.qr_url)}${r.song?songFront(r.song,1):''}</div>`,`tv-flip hidden-card ${ended?'revealed':''}`)}
+ ${card(a,songFront(r.ref[0],0),'',0)}${card(b,songFront(r.ref[1],2),'',1)}
+ ${card(h,`<div class="tv-flip-inner">${songBack(r.qr_url)}${r.song?songFront(r.song,1):''}</div>`,`tv-flip hidden-card ${ended?'revealed':''} ${animate?'flip-late':''}`,2)}
  <div class="tv-abs tv-axis"></div>${DOT_X.map(x=>`<img class="tv-abs tv-axis-dot" src="${FIG}classic-timeline-dot.svg" alt="" style="left:${x}px">`).join('')}
  ${ended?'':`<div class="tv-abs tv-mark">?</div>`}
  ${ended?'':tvStatus(answersCount(g))}`,{title:cat(g.category).name});}
@@ -297,11 +302,4 @@ function tvScreen(){const sh=state.show,mode=sh.mode;
  if(mode==='finished')return tvFinale();
  if(mode==='game'&&game())return tvGame(game());
  return tvFallback();}
-function tvAfterRender(){
- // Muziek Classic reveal: slide cards into chronological order, then flip.
- const hidden=document.querySelector('.tv-flip.hidden-card.revealed');
- if(hidden){const marker=`classic-${game()?.index}`;if(lastReveal!==marker){lastReveal=marker;
-  const cards=[...document.querySelectorAll('.tv-song[data-slot]')];const finals=cards.map(c=>c.style.left);
-  hidden.classList.remove('revealed');[cards[0].style.left,cards[1].style.left,cards[2].style.left]=[SLOT_X[0]+'px',SLOT_X[2]+'px',SLOT_X[1]+'px'];
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{cards.forEach((c,i)=>c.style.left=finals[i]);setTimeout(()=>hidden.classList.add('revealed'),950);}));}}
-}
+function tvAfterRender(){}
