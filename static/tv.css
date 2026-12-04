@@ -63,7 +63,7 @@ html.tv-display #app{position:fixed;inset:0}
 .tv-choice.era span{font-size:59px;font-weight:700;color:var(--tv-cream);margin-top:40px}
 
 /* ---- song cards (Muziek Classic / Quiz) ---- */
-.tv-song{width:595px;height:628px;border-radius:25px;overflow:hidden;transition:left .9s cubic-bezier(.6,.05,.3,1)}
+.tv-song{width:595px;height:628px;border-radius:25px;overflow:hidden}
 .tv-song-front{position:absolute;inset:0;border:6px solid var(--tv-lightgold);border-radius:25px;background:var(--bg,#78c7ed);
  box-shadow:0 20px 34px rgba(0,0,0,.38);color:var(--tv-ink);text-align:center;overflow:hidden}
 .tv-song-front::before{content:"";position:absolute;left:0;right:0;top:0;height:10px;background:rgba(255,242,216,.55)}
@@ -79,6 +79,10 @@ html.tv-display #app{position:fixed;inset:0}
 .tv-flip .tv-song-front,.tv-flip .tv-song-back{backface-visibility:hidden}
 .tv-flip .tv-song-front{transform:rotateY(180deg)}
 .tv-flip.revealed .tv-flip-inner{transform:rotateY(180deg)}
+.tv-song.slide{animation:tv-slide .9s cubic-bezier(.6,.05,.3,1) .3s both}
+@keyframes tv-slide{from{left:var(--from)}}
+.tv-flip.flip-late .tv-flip-inner{transition:none;animation:tv-flip 1s cubic-bezier(.5,.1,.3,1) 1.3s both}
+@keyframes tv-flip{from{transform:rotateY(0)}to{transform:rotateY(180deg)}}
 .tv-axis{left:335px;top:1095px;width:1890px;height:9px;border-radius:4px;background:var(--tv-gold)}
 .tv-axis-dot{top:1082px;width:36px;height:36px}
 .tv-mark{left:1238px;top:1107px;width:115px;height:117px;text-align:center;font-size:85px;color:var(--tv-gold)}
@@ -219,4 +223,44 @@ html.tv-display .tv-pcard-frame.playing-card{width:405px;height:605px;aspect-rat
 .tv-well h2{margin:0;font-size:110px;color:var(--tv-gold)}
 .tv-well p{margin:0;font-size:56px;font-weight:700;color:var(--tv-cream);max-width:1800px}
 .tv-legacy{overflow:auto}
-@media (prefers-reduced-motion:reduce){.tv-wheel-rot.spin{animation-duration:.01s}.tv-wheel-result{animation-delay:0s}.tv-alarm-wash,.tv-flare,.tv-rim,.tv-siren{animation:none}.tv-qwheel-rot.spin{animation-duration:.01s}.tv-song,.tv-flip .tv-flip-inner{transition:none}}
+@media (prefers-reduced-motion:reduce){.tv-song.slide,.tv-flip.flip-late .tv-flip-inner{animation-duration:.01s;animation-delay:0s}.tv-wheel-rot.spin{animation-duration:.01s}.tv-wheel-result{animation-delay:0s}.tv-alarm-wash,.tv-flare,.tv-rim,.tv-siren{animation:none}.tv-qwheel-rot.spin{animation-duration:.01s}.tv-song,.tv-flip .tv-flip-inner{transition:none}}
+
+/* ---- Sintspel 2.2: rules screen, points per round, flat dice ---- */
+.tv-intro{left:300px;top:360px;width:1960px;height:760px;display:flex;flex-direction:column;justify-content:center;gap:34px;
+ background:rgba(21,21,40,.88);border:6px solid var(--tv-gold);border-radius:46px;padding:40px 80px;box-shadow:0 16px 30px rgba(0,0,0,.32)}
+.tv-intro p{margin:0;font-size:54px;font-weight:700;line-height:1.25;color:var(--tv-cream);padding-left:64px;position:relative}
+.tv-intro p::before{content:"";position:absolute;left:8px;top:.45em;width:26px;height:26px;border-radius:50%;background:var(--tv-gold)}
+.tv-intro p:last-child{color:var(--tv-gold)}
+.tv-intro-foot{left:560px;width:1440px;top:1160px;text-align:center;font-size:44px;font-weight:700;color:var(--tv-lightgold)}
+.tv-points{left:715px;top:1228px;width:1170px;display:flex;justify-content:center;gap:16px}
+.tv-pt{flex:1;min-width:0;height:150px;background:#130b25;border:4px solid var(--c);border-radius:24px;box-shadow:0 14px 26px rgba(0,0,0,.45);
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 10px;opacity:.78}
+.tv-pt.got{opacity:1;box-shadow:0 0 30px var(--c)}
+.tv-pt b{font-size:34px;color:var(--tv-cream);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-pt small{font-size:25px;font-weight:700;color:var(--tv-lightgold);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-pt em{font-style:normal;font-size:46px;color:#8f8aa3}
+.tv-pt.got em{color:var(--tv-gold)}
+.tv-question-sub{left:560px;width:1440px;top:470px;text-align:center;font-size:44px;font-weight:700;color:var(--tv-gold)}
+.tv-frame .flat-die{width:190px;height:190px;padding:28px;gap:12px;border-radius:38px;box-shadow:inset 0 -10px 0 #e0cfae,0 18px 30px rgba(0,0,0,.4)}
+.tv-dice-example{left:0;top:590px;width:2560px;display:flex;justify-content:center;gap:56px}
+.tv-dice-cap{left:560px;width:1440px;top:830px;text-align:center;font-size:48px;font-weight:700;color:var(--tv-lightgold)}
+.tv-dice-action{left:455px;top:960px;width:1670px;text-align:center;font-size:108px;color:var(--tv-cream)}
+.tv-dice-rolls{left:230px;top:560px;width:2100px;display:grid;grid-template-columns:1fr 1fr;gap:36px 60px}
+.tv-dice-rolls .roll{background:#130b25;border:5px solid var(--c);border-radius:28px;padding:22px 30px;display:grid;grid-template-columns:1fr auto;grid-template-areas:"name pts" "dice dice";gap:14px 20px;opacity:.8}
+.tv-dice-rolls .roll.got{opacity:1;box-shadow:0 0 30px var(--c)}
+.tv-dice-rolls b{grid-area:name;font-size:48px;color:var(--tv-cream)}
+.tv-dice-rolls em{grid-area:pts;font-style:normal;font-size:54px;color:var(--tv-gold)}
+.tv-dice-rolls .dice{grid-area:dice;display:flex;gap:18px}
+.tv-dice-rolls .flat-die{width:120px;height:120px;padding:18px;gap:8px;border-radius:24px}
+.tv-dice-rolls .dice>i{font-style:normal;font-size:40px;color:#8f8aa3}
+
+/* ---- Muziek Classic: 2–4 open cards with lettered slots ---- */
+.tv-place{left:0;top:0;transform-origin:0 0}
+.tv-place.move{animation:tv-move .9s cubic-bezier(.6,.05,.3,1) .3s both}
+@keyframes tv-move{from{transform:var(--t0)}}
+.tv-slot{width:96px;height:96px;border-radius:50%;background:#56071e;border:6px solid var(--tv-gold);display:grid;place-items:center;font-size:56px;color:var(--tv-cream);box-shadow:0 10px 22px rgba(0,0,0,.45)}
+.tv-slot.correct{background:var(--tv-gold);color:var(--tv-ink);animation:tv-pop .5s ease-out 2.2s both}
+.tv-classic-head{left:560px;width:1440px;top:328px;text-align:center;font-size:56px}
+.tv-choice.level small{font-size:34px;font-weight:700;color:var(--tv-lightgold);margin-top:-6px}
+.tv-choice.level span{font-size:120px}
+@media (prefers-reduced-motion:reduce){.tv-place.move,.tv-slot.correct{animation-duration:.01s;animation-delay:0s}}

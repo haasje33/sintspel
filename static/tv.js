@@ -56,28 +56,50 @@ function songBack(qrUrl){const rings=[0,1,2,3,4,5,6,7].map(i=>`<img class="ring"
  return `<div class="tv-song-back">${rings}<div class="qr">${qrUrl?`<img src="${html(qrUrl)}" alt="QR-code van het geheime nummer">`:''}</div></div>`;}
 
 /* ---------- choosing (10 · classic difficulty, 20 · quiz era) ---------- */
-const LEVELS=[['easy','MAKKELIJK','1','#65dec0'],['medium','GEMIDDELD','2','#06b9f4'],['hard','MOEILIJK','4','#f65da8']];
+const LEVELS=[['easy','MAKKELIJK','1','#65dec0','2 KAARTEN · A–C'],['medium','GEMIDDELD','2','#06b9f4','3 KAARTEN · A–D'],['hard','MOEILIJK','3','#f65da8','4 KAARTEN · A–E']];
 const ERAS_TV=[['60s & 70s','1960–1979','#ffc76c'],['80s & 90s','1980–1999','#f65da8'],['00s & 10s','2000–2019','#06b9f4'],['20s','2020–heden','#65dec0']];
 function tvChoose(g){const r=round(),classic=g.category==='classic';
- const cards=classic?LEVELS.map(([,l,p,c])=>`<div class="tv-choice level" style="--c:${c}"><b>${l}</b><span>${p}</span></div>`).join('')
+ const cards=classic?LEVELS.map(([,l,p,c,sub])=>`<div class="tv-choice level" style="--c:${c}"><b>${l}</b><span>${p}</span><small>${sub}</small></div>`).join('')
   :ERAS_TV.map(([e,p,c])=>`<div class="tv-choice era" style="--c:${c}"><b>${html(e)}</b><span>${p}</span></div>`).join('');
  return tvFrame(`<div class="tv-abs tv-chooser" style="top:${classic?390:386}px;font-size:${classic?136:138}px">${html(up(pl(r.chooser)?.name))} KIEST</div>
  <div class="tv-abs tv-choice-row" style="top:${classic?658:687}px;gap:${classic?91:52}px">${cards}</div>`,{title:cat(g.category).name});}
 
 /* ---------- 11/12 · Muziek Classic timeline ---------- */
-const SLOT_X=[231.5,983.5,1733.5],DOT_X=[511,1263,2013];
-function classicSlots(r,ended){ // returns [refA slot, refB slot, hidden slot]
- if(!ended)return [0,2,1];
- return {left:[1,2,0],middle:[0,2,1],right:[0,1,2]}[r.correct]||[0,2,1];}
-function tvClassic(g){const r=round(),ended=g.phase==='reveal';const [a,b,h]=classicSlots(r,ended);
- const lvl=LEVELS.find(l=>l[0]===r.level);
- const card=(slot,inner,extra='')=>`<div class="tv-abs tv-song ${extra}" style="left:${SLOT_X[slot]}px;top:422px" data-slot="${slot}">${inner}</div>`;
- return tvFrame(`${lvl?`<div class="tv-abs" style="left:560px;width:1440px;top:328px;text-align:center;font-size:56px;color:${lvl[3]}">${lvl[1]} · ${lvl[2]} ${lvl[2]==='1'?'PUNT':'PUNTEN'}</div>`:''}
- ${card(a,songFront(r.ref[0],0))}${card(b,songFront(r.ref[1],2))}
- ${card(h,`<div class="tv-flip-inner">${songBack(r.qr_url)}${r.song?songFront(r.song,1):''}</div>`,`tv-flip hidden-card ${ended?'revealed':''}`)}
- <div class="tv-abs tv-axis"></div>${DOT_X.map(x=>`<img class="tv-abs tv-axis-dot" src="${FIG}classic-timeline-dot.svg" alt="" style="left:${x}px">`).join('')}
- ${ended?'':`<div class="tv-abs tv-mark">?</div>`}
- ${ended?'':tvStatus(answersCount(g))}`,{title:cat(g.category).name});}
+// Muziek Classic timeline. Every card is a 595×628 design card placed with
+// translate+scale, so the reveal can animate it from its answer position.
+const CW=595,CH=628,ROW_MID=720;
+function classicLayout(n){
+ const hidden={x:110,y:ROW_MID-CH*.78/2,s:.78},gap=110,x0=640,x1=2400;  // big enough to scan from the couch
+ const s=Math.min(.75,(x1-x0-(n+1)*gap)/n/CW),w=CW*s,total=n*w+(n+1)*gap,left=x0+(x1-x0-total)/2,top=ROW_MID-CH*s/2;
+ const cards=Array.from({length:n},(_,i)=>({x:left+gap+i*(w+gap),y:top,s}));
+ const letters=Array.from({length:n+1},(_,i)=>left+gap/2+i*(w+gap));
+ const k=n+1,sr=Math.min(.75,(2250-(k-1)*40)/k/CW),wr=CW*sr,lr=150+(2250-(k*wr+(k-1)*40))/2,tr=ROW_MID-CH*sr/2;
+ const reveal=Array.from({length:k},(_,i)=>({x:lr+i*(wr+40),y:tr,s:sr}));
+ return {hidden,cards,letters,axisY:top+CH*s+60,reveal};}
+const place=p=>`translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) scale(${p.s.toFixed(4)})`;
+let classicAnimated='';
+function tvClassic(g){const r=round(),ended=g.phase==='reveal'&&r.song,refs=r.ref||[],n=refs.length,L=classicLayout(n);
+ const lvl=LEVELS.find(l=>l[0]===r.level)||['','',0,'#ffc76c'];
+ // Reveal: pure CSS (no requestAnimationFrame, which TV browsers or background tabs may pause).
+ const marker=`${g.index}-${r.card_id}`,animate=ended&&classicAnimated!==marker;if(ended)classicAnimated=marker;
+ const at='ABCDE'.indexOf(r.correct);
+ const card=(inner,pos,from,extra='')=>`<div class="tv-abs tv-song tv-place ${extra} ${animate?'move':''}" style="transform:${place(pos)};--t0:${place(from)}">${inner}</div>`;
+ let body='';
+ if(!ended){
+  body=refs.map((c,i)=>card(songFront(c,i),L.cards[i],L.cards[i])).join('')
+   +card(`<div class="tv-flip-inner">${songBack(r.qr_url)}</div>`,L.hidden,L.hidden,'tv-flip')
+   +`<div class="tv-abs tv-axis" style="left:${L.letters[0]-20}px;width:${L.letters[n]-L.letters[0]+40}px;top:${L.axisY}px"></div>`
+   +L.letters.map((x,i)=>`<div class="tv-abs tv-slot" style="left:${x-48}px;top:${L.axisY-44}px">${'ABCDE'[i]}</div>`).join('');
+ }else{
+  // final order: the open cards with the hidden one inserted at its slot
+  const order=refs.map((c,i)=>({c,i}));order.splice(at,0,{hidden:true});
+  body=order.map((o,pos)=>o.hidden?card(`<div class="tv-flip-inner">${songBack(r.qr_url)}${songFront(r.song,n)}</div>`,L.reveal[pos],L.hidden,`tv-flip revealed ${animate?'flip-late':''}`)
+                                     :card(songFront(o.c,o.i),L.reveal[pos],L.cards[o.i])).join('')
+   +`<div class="tv-abs tv-slot correct" style="left:${L.reveal[at].x+CW*L.reveal[at].s/2-48}px;top:${L.reveal[at].y+CH*L.reveal[at].s+28}px">${html(r.correct)}</div>`;
+ }
+ const head=ended?`JUIST: ${html(r.correct)}`:`${lvl[1]} · ${lvl[2]} ${lvl[2]==='1'?'PUNT':'PUNTEN'}`;
+ return tvFrame(`<div class="tv-abs tv-classic-head" style="color:${ended?'var(--tv-gold)':lvl[3]}">${head}</div>${body}
+ ${ended?tvPoints(g):tvStatus(`In welk vak hoort het nummer? · ${answersCount(g)}`)}`,{title:cat(g.category).name});}
 
 /* ---------- 21/22/23 · Muziek Quiz ---------- */
 const QTYPES=[['title','TITEL','#ffc76c',448,73],['artist','ARTIEST','#f65da8',747.6,290.7],['year5','JAARTAL<br>± 5','#06b9f4',633.2,642.8],
@@ -98,15 +120,18 @@ function tvQuizWheel(g,spinning){const r=round(),i=Math.max(0,QTYPES.findIndex(q
   <div class="tv-qwheel-hub"><img class="tv-abs" src="${FIG}quiz-wheel-hub-gold.svg" alt="" style="left:344px;top:344px"><img class="tv-abs" src="${FIG}quiz-wheel-hub-bordeaux.svg" alt="" style="left:355px;top:355px"><img class="tv-abs" src="${FIG}quiz-wheel-hub-innerring.svg" alt="" style="left:371px;top:371px"><div class="note">♫</div></div></div>
  ${lamps}<img class="tv-abs" src="${FIG}quiz-wheel-pointer.svg" alt="" style="left:1219px;top:254px">
  <div class="tv-abs tv-result-slot ${spinning?'pending':'show'}">${spinning?'?':quizResultLabel(r.question_type)}</div>`,{title:cat(g.category).name});}
-function tvQuizQuestion(g){const r=round();
- return tvFrame(`<div class="tv-abs tv-question cream">${html(up(quizPrompt(r)))}</div>
+function tvQuizShort(r){const t=r.question_type;
+ return {artist:'WIE IS DE ARTIEST?',title:'WAT IS DE TITEL?',year5:'WELK JAAR? (±5)',year3:'WELK JAAR? (±3)',boundary:`VÓÓR OF VANAF ${r.boundary}?`}[t]||'';}
+function tvQuizQuestion(g){const r=round(),q=tvQuizShort(r);
+ return tvFrame(`<div class="tv-abs tv-question cream" style="font-size:${fitSize(q,128,20)}px;white-space:nowrap">${html(q)}</div>
+
  <div class="tv-abs tv-song" style="left:982.5px;top:544px">${songBack(r.qr_url)}</div>
- ${tvStatus(answersCount(g))}`,{title:cat(g.category).name});}
+ ${tvStatus(`${r.question_type.startsWith('year')?'Exact het juiste jaar = bonuspunt · ':''}${answersCount(g)}`)}`,{title:cat(g.category).name});}
 function quizAnswerText(r){const s=r.song;if(!s)return '';const t=r.question_type;
  if(t==='artist')return s.artist;if(t==='title')return s.title;if(t==='boundary')return (s.year<r.boundary?'VÓÓR ':'VANAF ')+r.boundary;return String(s.year);}
-function tvQuizReveal(g){const r=round();
+function tvQuizReveal(g){const r=round();  // the card sits a bit higher to leave room for the points
  return tvFrame(`<div class="tv-abs tv-headline">${html(up(quizAnswerText(r)))}</div>
- <div class="tv-abs tv-song" style="left:970px;top:580px;width:615px;height:594px">${r.song?songFront(r.song,2):''}</div>`,{title:cat(g.category).name});}
+ <div class="tv-abs tv-song" style="left:970px;top:580px;width:615px;height:594px">${r.song?songFront(r.song,2):''}</div>${tvPoints(g)}`,{title:cat(g.category).name});}
 function tvQuiz(g){const r=round(),marker=`${g.index}-${r.hidden_id}`;
  if(g.phase==='reveal')return tvQuizReveal(g);
  if(quizWheelShown!==marker){quizWheelShown=marker;quizWheelUntil=Date.now()+6500;setTimeout(()=>{lastRender='';renderApp();},6600);}
@@ -164,7 +189,7 @@ function tvQuiplash(g){const r=round();
  if(g.phase==='reveal'){const pts=r.points||{},win=Object.keys(pts).filter(p=>pts[p]>0);
   const names=win.length?namesLine(win):'GEEN STEMMEN';
   return tvFrame(`<div class="tv-abs tv-quip-head">DE STEMMEN ZIJN BINNEN</div>
-  <div class="tv-abs tv-quip-panel"><div class="names" style="font-size:${fitSize(names,155,14)}px">${html(names)}</div>${win.length?'<div class="pts">+1</div>':''}</div>`,{title:'Quiplash',titleLine:0});}
+  <div class="tv-abs tv-quip-panel"><div class="names" style="font-size:${fitSize(names,155,14)}px">${html(names)}</div>${win.length?'<div class="pts">+1</div>':''}</div>${tvPoints(g)}`,{title:'Quiplash',titleLine:0});}
  const [l1,l2]=splitPrompt(up(r.prompt));
  return tvFrame(`<div class="tv-abs tv-quip-line" style="top:412px;font-size:${fitSize(l1,104,30)}px">${html(l1)}</div>
  ${l2?`<div class="tv-abs tv-quip-line gold" style="top:581px;font-size:${fitSize(l2,102,30)}px">${html(l2)}</div>`:''}
@@ -200,15 +225,13 @@ function tvThree(g){const r=round(),ids=state.players.map(p=>p.id);
  ${suspects.map((id,i)=>dossier(id,i,[250,985,1720][i],570)).join('')}`,titleOpts);}
 
 /* ---------- 50 · Yahtzee-sprint ---------- */
-const DICE=[['dice-3',250,630,9],['dice-6',663,594,-7],['dice-1',1088,618,3],['dice-5',1513,589,-10],['dice-4',1926,626,8]];
 function diceTask(r){return {sum:'HOOGSTE SOM',pairs:'MEESTE DEZELFDE',target:`MEESTE ${r.target}-EN`,straight:'LANGSTE STRAAT'}[r.rule]||'';}
-function tvDice(g){const r=round(),dice=DICE.map(([f,x,y,a])=>`<img class="tv-abs tv-die" src="${FIG}${f}.svg" alt="" style="left:${x}px;top:${y}px;transform:rotate(${a}deg)">`).join('');
- let action='GOOI!',status=r.rule==='sum'?'Eén worp':'Maximaal drie keer gooien';
- if(g.phase==='reveal'){const pts=r.points||{},win=Object.keys(pts).filter(p=>pts[p]>0);action=win.length?`${namesLine(win)} +1`:'GEEN PUNTEN';
-  const yz=Object.entries(r.grades||{}).filter(([,v])=>v?.yahtzee).map(([p])=>pl(p)?.name);status=yz.length?`Yahtzee! ${yz.join(' & ')} +3`:'';}
- else status=`${answersCount(g)} · ${status}`;
- return tvFrame(`<div class="tv-abs tv-dice-task">${html(diceTask(r))}</div>${dice}
- <div class="tv-abs tv-dice-action" style="font-size:${fitSize(action,108,12)}px">${html(action)}</div>${tvStatus(html(status))}`,{title:'Yahtzee-sprint'});}
+function tvDice(g){const r=round(),[ex,cap]=diceExample(r);
+ if(g.phase==='reveal')return tvFrame(`<div class="tv-abs tv-dice-task">${html(diceTask(r))}</div>
+  <div class="tv-abs tv-dice-rolls">${state.players.map((p,i)=>{const x=r.grades?.[p.id],n=r.points?.[p.id]||0;return `<div class="roll ${n?'got':''}" style="--c:${PCOL[i]}"><b>${html(up(p.name))}</b><div class="dice">${x?.guess?x.guess.map(die).join(''):'<i>geen worp</i>'}</div><em>${n?'+'+n:'0'}${x?.yahtzee?' · YAHTZEE!':''}</em></div>`;}).join('')}</div>`,{title:'Yahtzee-sprint'});
+ return tvFrame(`<div class="tv-abs tv-dice-task">${html(diceTask(r))}</div>
+ <div class="tv-abs tv-dice-example">${ex.map(die).join('')}</div><div class="tv-abs tv-dice-cap">${html(cap)}</div>
+ <div class="tv-abs tv-dice-action">GOOI!</div>${tvStatus(`${answersCount(g)} · ${r.rule==='sum'?'één worp':'maximaal drie keer gooien'}`)}`,{title:'Yahtzee-sprint'});}
 
 /* ---------- 60/61 · Kaartenduel ---------- */
 const CARD_Q=['ROOD OF ZWART?','HOGER OF LAGER?','BINNEN OF BUITEN?','WELKE SOORT?'];
@@ -217,15 +240,15 @@ function tvCards(g){const r=round(),cards=r.cards||[];
  const row=CARD_X.map((x,i)=>`<div class="tv-abs tv-pcard-frame playing-card ${cards[i]?'is-up':''}" style="left:${x}px;top:530px"><div class="playing-inner"><div class="playing-back"></div>${cardFace(cards[i])}</div></div>`).join('');
  const alive=(r.alive||[]).map(id=>pl(id)?.name).join(', ');
  if(r.deal_finished){const w=r.deal_winners||[],t=w.length?`${namesLine(w)} +1`:'GEEN WINNAAR';
-  return tvFrame(`<div class="tv-abs tv-card-q" style="top:357px;font-size:${fitSize(t,112,20)}px">${html(t)}</div>${row}`,{title:'Kaartenduel',titleLine:374});}
- const res=g.phase==='reveal'&&r.stage_result?`Juist: ${CARD_ANSWERS[r.stage_result.correct]||r.stage_result.correct} · nog in het spel: ${alive||'niemand'}`:`Nog in het spel: ${alive} · ${answersCount(g)}`;
- return tvFrame(`<div class="tv-abs tv-card-q">${CARD_Q[r.stage]||''}</div>${row}${tvStatus(html(res))}`,{title:'Kaartenduel'});}
+  return tvFrame(`<div class="tv-abs tv-card-q" style="top:357px;font-size:${fitSize(t,112,20)}px">${html(t)}</div>${row}${tvPoints(g)}`,{title:'Kaartenduel',titleLine:374});}
+ if(g.phase==='reveal'&&r.stage_result)return tvFrame(`<div class="tv-abs tv-card-q">JUIST: ${html(up(CARD_ANSWERS[r.stage_result.correct]||r.stage_result.correct))}</div>${row}${tvPoints(g)}`,{title:'Kaartenduel'});
+ return tvFrame(`<div class="tv-abs tv-card-q">${CARD_Q[r.stage]||''}</div>${row}${tvStatus(html(`Nog in het spel: ${alive} · ${answersCount(g)}`))}`,{title:'Kaartenduel'});}
 
 /* ---------- 70/71 · Verboden woord ---------- */
 function tvTaboo(g){const r=round(),who=up(pl(r.performer)?.name||'');
  const cloud=`<img class="tv-abs" src="${FIG}taboo-speech-cloud.svg" alt="" style="left:449px;top:350px">`;
- if(g.phase==='reveal')return tvFrame(`${cloud}<div class="tv-abs tv-taboo-word" style="font-size:${fitSize(r.word||'',134,14)}px">${html(up(r.word||''))}</div>
-  <div class="tv-abs tv-taboo-who" style="top:850px">${html(who)}</div>`,{title:'Verboden woord'});
+ if(g.phase==='reveal')return tvFrame(`${cloud}<div class="tv-abs tv-taboo-word" style="font-size:${fitSize(r.word||'',134,10)}px">${html(up(r.word||''))}</div>
+  <div class="tv-abs tv-taboo-who" style="top:850px">${html(who)}</div>${tvPoints(g)}`,{title:'Verboden woord'});
  return tvFrame(`${cloud}<div class="tv-abs tv-taboo-timer" data-countdown="${r.deadline||''}">${r.deadline?'01:00':'01:00'}</div>
   <div class="tv-abs tv-taboo-who">${html(who)}</div>${tvStatus(r.deadline?answersCount(g):`${html(pl(r.performer)?.name||'')} start de timer op de telefoon`)}`,{title:'Verboden woord'});}
 
@@ -274,9 +297,20 @@ function tvWheel(){const sh=state.show,spinning=sh.mode==='spinning'&&sh.spin;
  <div class="tv-abs tv-wheel-hint">${hint}</div>${stories}
  ${spinning?`<div class="tv-abs tv-wheel-result"><span>${cat(sh.spin.category).icon}</span>${html(resultName)}</div>`:''}`,{halos:false,title:'',rule:false});}
 
+/* ---------- round results: who scores what ---------- */
+function tvPoints(g){const open=roundOpen(g);
+ return `<div class="tv-abs tv-points">${roundResults(g).map((x,i)=>`<div class="tv-pt ${x.pts?'got':''}" style="--c:${PCOL[state.players.findIndex(p=>p.id===x.pid)]}">
+  <b>${html(up(pl(x.pid)?.name||''))}</b>${x.label?`<small>${html(x.label)}</small>`:''}${open?'':`<em>${x.pts?'+'+x.pts:'0'}</em>`}</div>`).join('')}</div>`;}
+
+/* ---------- start screen with the rules of each game ---------- */
+function tvIntro(g){const rules=GAME_RULES[g.category]||[];
+ return tvFrame(`<div class="tv-abs tv-intro">${rules.map(t=>`<p>${html(t)}</p>`).join('')}</div>
+ <div class="tv-abs tv-intro-foot">De spelleider start het spel</div>`,{title:cat(g.category).name});}
+
 /* ---------- router ---------- */
 function tvGame(g){
  if(g.category==='pong')return tvPong(g);
+ if(g.phase==='intro')return tvIntro(g);
  if(g.phase==='review'&&g.category!=='three')return tvWinners(g);
  if(g.category==='quiplash')return tvQuiplash(g);
  if(g.category==='three')return tvThree(g);
@@ -297,11 +331,4 @@ function tvScreen(){const sh=state.show,mode=sh.mode;
  if(mode==='finished')return tvFinale();
  if(mode==='game'&&game())return tvGame(game());
  return tvFallback();}
-function tvAfterRender(){
- // Muziek Classic reveal: slide cards into chronological order, then flip.
- const hidden=document.querySelector('.tv-flip.hidden-card.revealed');
- if(hidden){const marker=`classic-${game()?.index}`;if(lastReveal!==marker){lastReveal=marker;
-  const cards=[...document.querySelectorAll('.tv-song[data-slot]')];const finals=cards.map(c=>c.style.left);
-  hidden.classList.remove('revealed');[cards[0].style.left,cards[1].style.left,cards[2].style.left]=[SLOT_X[0]+'px',SLOT_X[2]+'px',SLOT_X[1]+'px'];
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{cards.forEach((c,i)=>c.style.left=finals[i]);setTimeout(()=>hidden.classList.add('revealed'),950);}));}}
-}
+function tvAfterRender(){}

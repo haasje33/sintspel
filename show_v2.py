@@ -28,19 +28,21 @@ GAMES = [
 PONG_THROWS = 3  # Fixed throws per player; hits are not tracked by the app.
 GAME_IDS = {g['id'] for g in GAMES}
 ERAS = [('60s & 70s',1960,1979,1970),('80s & 90s',1980,1999,1990),
-        ('00s & 10s',2000,2019,2010),('20s',2020,2029,None)]
+        ('00s & 10s',2000,2019,2010),('20s',2020,2029,2021)]
+# Year-range questions are meaningless when an era spans only a few years
+# (the 20s cards are 2020–2022: ±3/±5 would always be right).
+SHORT_ERAS = {'20s'}
 TYPES = ['artist','title','year5','year3','boundary']
 QUIZ_TYPES = {'artist':'Artiest','title':'Titel','year5':'Jaartal ±5 jaar',
               'year3':'Jaartal ±3 jaar','boundary':'Vóór of vanaf het referentiejaar'}
-DIFFICULTY = {'easy':1,'medium':2,'hard':4}
-# Muziek Classic: `close` is the smallest gap in years between the hidden song
-# and a reference card; `span` covers all three cards. Hard keeps all three
-# within a dozen years, so the middle slot is narrow too.
-CLASSIC_LEVELS = {
-    'easy':lambda close,span:close>=10,
-    'medium':lambda close,span:4<=close<=8 and span<=25,
-    'hard':lambda close,span:1<=close<=3 and span<=12,
-}
+DIFFICULTY = {'easy':1,'medium':2,'hard':3}
+# Muziek Classic: the level sets how many open reference cards there are, so
+# how many slots (A, B, C, …) the hidden song can go into: 2 → A–C, 3 → A–D,
+# 4 → A–E. On every level the hidden song is 4–8 years from the nearest open
+# card and all cards lie within a limited span, as on the former 'medium'.
+CLASSIC_CARDS = {'easy':2,'medium':3,'hard':4}
+CLASSIC_SPAN = {2:25,3:34,4:42}
+SLOTS = 'ABCDE'
 DICE_RULES = [('sum','Hoogste som — één worp'),
               ('pairs','Meeste gelijke dobbelstenen'),
               ('target','Meeste dobbelstenen met het gevraagde cijfer'),
@@ -264,32 +266,39 @@ def choose_hidden(s,cards):
 
 
 def find_classic(s,level,select=True):
+    """Pick a hidden card plus 2–4 open reference cards for Muziek Classic.
+
+    The correct slot is drawn first, uniformly, and only matching card sets are
+    accepted, so every letter is equally likely to be the right answer.
+    """
     cards=s.get('hitster_cards',[])
-    if len(cards)<3:return None
+    n=CLASSIC_CARDS.get(level)
+    if not n or len(cards)<n+1:return None
     sh=ensure(s)
     unseen=[c for c in cards if c['id'] not in sh['used_hidden']]
     if not unseen:unseen=cards
-    candidates=[]
-    # Rejection sampling is more efficient than all O(N^3) triples for 100+ cards.
-    for _ in range(4000):
+    targets=RNG.sample(range(n+1),n+1)  # preferred slot first, then fallbacks
+    found={t:[] for t in targets}
+    # Rejection sampling is more efficient than enumerating all card sets.
+    for _ in range(8000):
         h=RNG.choice(unseen)
-        r=RNG.sample([c for c in cards if c['id']!=h['id']],2)
-        years=sorted([h['year'],r[0]['year'],r[1]['year']])
-        if len(set(years))<3:continue
-        close=min(abs(h['year']-r[0]['year']),abs(h['year']-r[1]['year']))
-        span=years[2]-years[0]
-        ok=CLASSIC_LEVELS[level](close,span)
-        if ok:
-            candidates.append((h,r))
-            if len(candidates)>=18:break
-    if not candidates:return None
+        refs=RNG.sample([c for c in cards if c['id']!=h['id']],n)
+        years=[h['year']]+[c['year'] for c in refs]
+        if len(set(years))<n+1:continue
+        close=min(abs(h['year']-c['year']) for c in refs)
+        if not (4<=close<=8 and max(years)-min(years)<=CLASSIC_SPAN[n]):continue
+        slot=sum(c['year']<h['year'] for c in refs)
+        found[slot].append((h,refs))
+        if len(found[targets[0]])>=10:break
+    chosen=next((found[t] for t in targets if found[t]),None)
+    if not chosen:return None
     if not select:return True
-    h,r=RNG.choice(candidates)
-    ref=sorted(r,key=lambda c:c['year'])
-    pos=['left','middle','right'][sum(c['year']<h['year'] for c in ref)]
+    h,refs=RNG.choice(chosen)
+    ref=sorted(refs,key=lambda c:c['year'])
+    slot=sum(c['year']<h['year'] for c in ref)
     if h['id'] not in sh['used_hidden']:sh['used_hidden'].append(h['id'])
     return {'hidden_id':h['id'],'ref':[{'id':c['id'],'title':c['title'],'artist':c['artist'],'year':c['year']} for c in ref],
-            'correct':pos,'year':h['year'],'artist':h['artist'],'title':h['title'],'level':level,
+            'correct':SLOTS[slot],'year':h['year'],'artist':h['artist'],'title':h['title'],'level':level,
             'answer':{},'grades':{},'points':{},'revealed':False}
 
 
@@ -304,7 +313,9 @@ def make_quiz_round(s,era_name):
     if not cards:return None
     h=choose_hidden(s,cards)
     era=next(e for e in ERAS if e[0]==era_name)
-    typ=RNG.choice([t for t in TYPES if t!='boundary' or era[3] is not None])
+    options=[t for t in TYPES if t!='boundary' or era[3] is not None]
+    if era_name in SHORT_ERAS:options=[t for t in options if not t.startswith('year')]
+    typ=RNG.choice(options)
     return {'hidden_id':h['id'],'era':era_name,'question_type':typ,'year':h['year'],
             'artist':h['artist'],'title':h['title'],'boundary':era[3],
             'answer':{},'grades':{},'points':{},'revealed':False}
@@ -349,6 +360,10 @@ def make_round(s,cat,i=0,game=None):
     raise ValueError('Onbekende spelsoort')
 
 
+def first_phase(category):
+    return 'choose' if category in ('classic','quiz') else 'play' if category=='pong' else 'answer'
+
+
 def random_pairs(ids):
     """Each player investigates once; story owners form a random derangement.
 
@@ -377,7 +392,8 @@ def make_game(s,category):
         raise ValueError('Importeer eerst muziekkaarten om dit spel te starten.')
     if category=='classic' and len(s.get('hitster_cards',[]))<3:
         raise ValueError('Voor Muziek Classic zijn minstens drie muziekkaarten nodig.')
-    game={'category':category,'phase':'choose' if category in ('classic','quiz') else 'play' if category=='pong' else 'answer',
+    # Every minigame opens with a rules screen ('intro'); the host then starts it.
+    game={'category':category,'phase':'play' if category=='pong' else 'intro',
           'round_index':0,'total':8 if category in ('classic','quiz','dice','cards','taboo') else 1 if category=='pong' else 4,
           'rounds':[],'scores':{pid:0 for pid in player_ids(s)},'started_at':time.time(),
           'turn_start':sh['category_turn'],'pre_used':sh['used_hidden'][:]}
@@ -422,8 +438,9 @@ def award_round(s):
                 try:correct=abs(int(ans)-r['year']) <= (5 if typ=='year5' else 3)
                 except (ValueError,TypeError):correct=False
             else:correct=str(ans)==('before' if r['year']<r['boundary'] else 'after')
-            grades[pid]={'guess':ans,'accepted':correct,'auto':correct}
-            if correct:pts[pid]=1
+            exact=typ.startswith('year') and correct and int(ans)==r['year']
+            grades[pid]={'guess':ans,'accepted':correct,'auto':correct,'exact':exact}
+            if correct:pts[pid]=2 if exact else 1  # exact year: bonus point
     elif cat=='quiplash':
         tally={pid:0 for pid in ids}
         for pid,target in r['votes'].items():
@@ -698,6 +715,11 @@ def admin(s,payload,save):
         if r['questions_used']>=10:raise ValueError('De tien vragen zijn gebruikt.')
         r['questions_used']+=1
         return done({'count':r['questions_used']})
+    if act=='v2_begin':
+        g,r=current(sh)
+        if sh['mode']!='game' or not g or g['phase']!='intro':raise ValueError('Het spel is al begonnen.')
+        g['phase']=first_phase(g['category'])
+        return done({'phase':g['phase']})
     if act=='v2_pong_finish':
         g,r=current(sh)
         if sh['mode']!='game' or g['category']!='pong':raise ValueError('Geen Pepernotenpong bezig.')
@@ -737,7 +759,9 @@ def admin(s,payload,save):
             if not yes or len(yes)==1 or stage==3:
                 # When everyone still playing answered wrongly, all share
                 # the win. Absent players must never count as winners.
-                r['deal_winners']=(yes if yes else before if len(r['answer'])==len(before) else [])
+                # Everyone wrong at a later card: the last survivors share the
+                # point. Everyone wrong at the very first card: nobody scores.
+                r['deal_winners']=(yes if yes else before if stage>0 and len(r['answer'])==len(before) else [])
                 r['deal_finished']=True
                 award_round(s)
             r['alive']=yes
@@ -757,7 +781,7 @@ def admin(s,payload,save):
         accepted=bool(payload.get('accepted'))
         grade=target['grades'][pid]
         grade['accepted']=accepted;grade['manual']=accepted
-        target['points'][pid]= (DIFFICULTY[target['level']] if g['category']=='classic' else 1) if accepted else 0
+        target['points'][pid]= ((DIFFICULTY[target['level']] if g['category']=='classic' else 1)+int(bool(grade.get('exact')))) if accepted else 0
         if g['category']=='taboo':
             performer=target['performer']
             target['points'][performer]=int(any(target['grades'].get(p,{}).get('accepted') for p in player_ids(s) if p!=performer))
@@ -929,6 +953,7 @@ def submit(s,payload,pid,save):
         value=str(payload.get('value','')).strip()[:100]
         if not value:raise ValueError('Typ een antwoord.')
         bucket=r.setdefault('attempts',{}).setdefault(pid,[])
+        if taboo_guessed(r,pid):raise ValueError('Je hebt het woord al geraden!')
         if len(bucket)<20:bucket.append(value)
         save();return {'correct':same_answer(value,r['word'],'title',r['aliases'])}
     if act=='v2_answer':
@@ -937,7 +962,7 @@ def submit(s,payload,pid,save):
         if pid in r['answer']:raise ValueError('Je hebt al geantwoord.')
         value=payload.get('value')
         if cat=='classic':
-            if value not in ('left','middle','right'):raise ValueError('Kies links, midden of rechts.')
+            if value not in SLOTS[:len(r.get('ref',[]))+1]:raise ValueError('Kies een van de letters.')
         if cat=='quiz':
             typ=r['question_type']
             if typ=='boundary':
@@ -962,6 +987,11 @@ def submit(s,payload,pid,save):
         r['answer'][pid]=value
         save();return {'saved':True}
     raise ValueError('Onbekende speleractie.')
+
+
+def taboo_guessed(r,pid):
+    """True once one of this player's guesses matches the secret word."""
+    return any(same_answer(a,r['word'],'title',r.get('aliases')) for a in r.get('attempts',{}).get(pid,[]))
 
 
 def masked_round(s,g,r,is_admin,pid):
@@ -1011,10 +1041,12 @@ def masked_round(s,g,r,is_admin,pid):
         out['my_answer']=r.get('answer',{}).get(pid)
         out['my_vote']=r.get('votes',{}).get(pid)
         out['my_attempts']=r.get('attempts',{}).get(pid,[])
+        if cat=='taboo':out['my_correct']=taboo_guessed(r,pid)
         if cat=='three' and pid==r.get('investigator') and r.get('guess'):out['guess']=r['guess']
     if cat=='three' and phase=='review':out['owner']=r['owner'];out['guess']=r.get('guess')
     if r.get('revealed') and (cat!='three' or phase=='review'):
-        out['grades']=copy.deepcopy(r.get('grades',{})) if is_admin else {pid:r.get('grades',{}).get(pid)} if pid else {}
+        # After the reveal every answer and point is public, so the TV can show who scored what.
+        out['grades']=copy.deepcopy(r.get('grades',{}))
         out['points']=copy.deepcopy(r.get('points',{}))
     return out
 
