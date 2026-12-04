@@ -56,33 +56,50 @@ function songBack(qrUrl){const rings=[0,1,2,3,4,5,6,7].map(i=>`<img class="ring"
  return `<div class="tv-song-back">${rings}<div class="qr">${qrUrl?`<img src="${html(qrUrl)}" alt="QR-code van het geheime nummer">`:''}</div></div>`;}
 
 /* ---------- choosing (10 · classic difficulty, 20 · quiz era) ---------- */
-const LEVELS=[['easy','MAKKELIJK','1','#65dec0'],['medium','GEMIDDELD','2','#06b9f4'],['hard','MOEILIJK','4','#f65da8']];
+const LEVELS=[['easy','MAKKELIJK','1','#65dec0','2 KAARTEN · A–C'],['medium','GEMIDDELD','2','#06b9f4','3 KAARTEN · A–D'],['hard','MOEILIJK','3','#f65da8','4 KAARTEN · A–E']];
 const ERAS_TV=[['60s & 70s','1960–1979','#ffc76c'],['80s & 90s','1980–1999','#f65da8'],['00s & 10s','2000–2019','#06b9f4'],['20s','2020–heden','#65dec0']];
 function tvChoose(g){const r=round(),classic=g.category==='classic';
- const cards=classic?LEVELS.map(([,l,p,c])=>`<div class="tv-choice level" style="--c:${c}"><b>${l}</b><span>${p}</span></div>`).join('')
+ const cards=classic?LEVELS.map(([,l,p,c,sub])=>`<div class="tv-choice level" style="--c:${c}"><b>${l}</b><span>${p}</span><small>${sub}</small></div>`).join('')
   :ERAS_TV.map(([e,p,c])=>`<div class="tv-choice era" style="--c:${c}"><b>${html(e)}</b><span>${p}</span></div>`).join('');
  return tvFrame(`<div class="tv-abs tv-chooser" style="top:${classic?390:386}px;font-size:${classic?136:138}px">${html(up(pl(r.chooser)?.name))} KIEST</div>
  <div class="tv-abs tv-choice-row" style="top:${classic?658:687}px;gap:${classic?91:52}px">${cards}</div>`,{title:cat(g.category).name});}
 
 /* ---------- 11/12 · Muziek Classic timeline ---------- */
-const SLOT_X=[231.5,983.5,1733.5],DOT_X=[511,1263,2013];
-function classicSlots(r,ended){ // returns [refA slot, refB slot, hidden slot]
- if(!ended)return [0,2,1];
- return {left:[1,2,0],middle:[0,2,1],right:[0,1,2]}[r.correct]||[0,2,1];}
+// Muziek Classic timeline. Every card is a 595×628 design card placed with
+// translate+scale, so the reveal can animate it from its answer position.
+const CW=595,CH=628,ROW_MID=720;
+function classicLayout(n){
+ const hidden={x:110,y:ROW_MID-CH*.78/2,s:.78},gap=110,x0=640,x1=2400;  // big enough to scan from the couch
+ const s=Math.min(.75,(x1-x0-(n+1)*gap)/n/CW),w=CW*s,total=n*w+(n+1)*gap,left=x0+(x1-x0-total)/2,top=ROW_MID-CH*s/2;
+ const cards=Array.from({length:n},(_,i)=>({x:left+gap+i*(w+gap),y:top,s}));
+ const letters=Array.from({length:n+1},(_,i)=>left+gap/2+i*(w+gap));
+ const k=n+1,sr=Math.min(.75,(2250-(k-1)*40)/k/CW),wr=CW*sr,lr=150+(2250-(k*wr+(k-1)*40))/2,tr=ROW_MID-CH*sr/2;
+ const reveal=Array.from({length:k},(_,i)=>({x:lr+i*(wr+40),y:tr,s:sr}));
+ return {hidden,cards,letters,axisY:top+CH*s+60,reveal};}
+const place=p=>`translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) scale(${p.s.toFixed(4)})`;
 let classicAnimated='';
-function tvClassic(g){const r=round(),ended=g.phase==='reveal';const [a,b,h]=classicSlots(r,ended);
+function tvClassic(g){const r=round(),ended=g.phase==='reveal'&&r.song,refs=r.ref||[],n=refs.length,L=classicLayout(n);
+ const lvl=LEVELS.find(l=>l[0]===r.level)||['','',0,'#ffc76c'];
  // Reveal: pure CSS (no requestAnimationFrame, which TV browsers or background tabs may pause).
- // The slide/flip plays once per round; later re-renders show the end state directly.
  const marker=`${g.index}-${r.card_id}`,animate=ended&&classicAnimated!==marker;if(ended)classicAnimated=marker;
- const start=[0,2,1];
- const lvl=LEVELS.find(l=>l[0]===r.level);
- const card=(slot,inner,extra='',k=0)=>`<div class="tv-abs tv-song ${extra} ${animate?'slide':''}" style="left:${SLOT_X[slot]}px;top:422px;--from:${SLOT_X[start[k]]}px" data-slot="${slot}">${inner}</div>`;
- return tvFrame(`${lvl?`<div class="tv-abs" style="left:560px;width:1440px;top:328px;text-align:center;font-size:56px;color:${lvl[3]}">${lvl[1]} · ${lvl[2]} ${lvl[2]==='1'?'PUNT':'PUNTEN'}</div>`:''}
- ${card(a,songFront(r.ref[0],0),'',0)}${card(b,songFront(r.ref[1],2),'',1)}
- ${card(h,`<div class="tv-flip-inner">${songBack(r.qr_url)}${r.song?songFront(r.song,1):''}</div>`,`tv-flip hidden-card ${ended?'revealed':''} ${animate?'flip-late':''}`,2)}
- <div class="tv-abs tv-axis"></div>${DOT_X.map(x=>`<img class="tv-abs tv-axis-dot" src="${FIG}classic-timeline-dot.svg" alt="" style="left:${x}px">`).join('')}
- ${ended?'':`<div class="tv-abs tv-mark">?</div>`}
- ${ended?tvPoints(g):tvStatus(answersCount(g))}`,{title:cat(g.category).name});}
+ const at='ABCDE'.indexOf(r.correct);
+ const card=(inner,pos,from,extra='')=>`<div class="tv-abs tv-song tv-place ${extra} ${animate?'move':''}" style="transform:${place(pos)};--t0:${place(from)}">${inner}</div>`;
+ let body='';
+ if(!ended){
+  body=refs.map((c,i)=>card(songFront(c,i),L.cards[i],L.cards[i])).join('')
+   +card(`<div class="tv-flip-inner">${songBack(r.qr_url)}</div>`,L.hidden,L.hidden,'tv-flip')
+   +`<div class="tv-abs tv-axis" style="left:${L.letters[0]-20}px;width:${L.letters[n]-L.letters[0]+40}px;top:${L.axisY}px"></div>`
+   +L.letters.map((x,i)=>`<div class="tv-abs tv-slot" style="left:${x-48}px;top:${L.axisY-44}px">${'ABCDE'[i]}</div>`).join('');
+ }else{
+  // final order: the open cards with the hidden one inserted at its slot
+  const order=refs.map((c,i)=>({c,i}));order.splice(at,0,{hidden:true});
+  body=order.map((o,pos)=>o.hidden?card(`<div class="tv-flip-inner">${songBack(r.qr_url)}${songFront(r.song,n)}</div>`,L.reveal[pos],L.hidden,`tv-flip revealed ${animate?'flip-late':''}`)
+                                     :card(songFront(o.c,o.i),L.reveal[pos],L.cards[o.i])).join('')
+   +`<div class="tv-abs tv-slot correct" style="left:${L.reveal[at].x+CW*L.reveal[at].s/2-48}px;top:${L.reveal[at].y+CH*L.reveal[at].s+28}px">${html(r.correct)}</div>`;
+ }
+ const head=ended?`JUIST: ${html(r.correct)}`:`${lvl[1]} · ${lvl[2]} ${lvl[2]==='1'?'PUNT':'PUNTEN'}`;
+ return tvFrame(`<div class="tv-abs tv-classic-head" style="color:${ended?'var(--tv-gold)':lvl[3]}">${head}</div>${body}
+ ${ended?tvPoints(g):tvStatus(`In welk vak hoort het nummer? · ${answersCount(g)}`)}`,{title:cat(g.category).name});}
 
 /* ---------- 21/22/23 · Muziek Quiz ---------- */
 const QTYPES=[['title','TITEL','#ffc76c',448,73],['artist','ARTIEST','#f65da8',747.6,290.7],['year5','JAARTAL<br>± 5','#06b9f4',633.2,642.8],

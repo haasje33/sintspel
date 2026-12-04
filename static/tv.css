@@ -253,3 +253,14 @@ html.tv-display .tv-pcard-frame.playing-card{width:405px;height:605px;aspect-rat
 .tv-dice-rolls .dice{grid-area:dice;display:flex;gap:18px}
 .tv-dice-rolls .flat-die{width:120px;height:120px;padding:18px;gap:8px;border-radius:24px}
 .tv-dice-rolls .dice>i{font-style:normal;font-size:40px;color:#8f8aa3}
+
+/* ---- Muziek Classic: 2–4 open cards with lettered slots ---- */
+.tv-place{left:0;top:0;transform-origin:0 0}
+.tv-place.move{animation:tv-move .9s cubic-bezier(.6,.05,.3,1) .3s both}
+@keyframes tv-move{from{transform:var(--t0)}}
+.tv-slot{width:96px;height:96px;border-radius:50%;background:#56071e;border:6px solid var(--tv-gold);display:grid;place-items:center;font-size:56px;color:var(--tv-cream);box-shadow:0 10px 22px rgba(0,0,0,.45)}
+.tv-slot.correct{background:var(--tv-gold);color:var(--tv-ink);animation:tv-pop .5s ease-out 2.2s both}
+.tv-classic-head{left:560px;width:1440px;top:328px;text-align:center;font-size:56px}
+.tv-choice.level small{font-size:34px;font-weight:700;color:var(--tv-lightgold);margin-top:-6px}
+.tv-choice.level span{font-size:120px}
+@media (prefers-reduced-motion:reduce){.tv-place.move,.tv-slot.correct{animation-duration:.01s;animation-delay:0s}}

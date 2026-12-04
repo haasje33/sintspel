@@ -164,12 +164,12 @@ function wheel(){const sh=state.show,spinning=sh.mode==='spinning',bag=spinning&
 // ---------- shared by host, TV and phones ----------
 // Short rules shown on every game's start screen.
 const GAME_RULES={
- classic:['Om de beurt kiest iemand de moeilijkheid: makkelijk 1, gemiddeld 2 of moeilijk 4 punten.','Scan de geheime kaart met de Hitster-app en luister naar het nummer.','Hoort het links, in het midden of rechts van de twee kaarten (op jaartal)? Kies op je telefoon.','Goed = de punten van het gekozen niveau · 8 vragen'],
+ classic:['Om de beurt kiest iemand de moeilijkheid: makkelijk 2 open kaarten (vak A–C), gemiddeld 3 (A–D) of moeilijk 4 (A–E).','Scan de geheime kaart met de Hitster-app en luister naar het nummer.','In welk vak hoort het nummer op jaartal? Kies de letter op je telefoon.','Goed = 1, 2 of 3 punten (makkelijk, gemiddeld, moeilijk) · 8 vragen'],
  quiz:['Om de beurt kies je een era.','Het rad kiest de vraag: artiest, titel, jaartal (±5 of ±3) of vóór/vanaf een jaar.','Scan de QR-code, luister en typ je antwoord op je telefoon.','Goed = 1 punt · exact het juiste jaartal = 1 bonuspunt · 8 vragen'],
  quiplash:['Iedereen beantwoordt dezelfde stelling op zijn telefoon: hoe grappiger, hoe beter.','Daarna stem je anoniem op het leukste antwoord (niet op je eigen).','Meeste stemmen = 1 punt, bij gelijkstand ieder 1 punt · 4 stellingen'],
  three:['Op de TV staat een waargebeurd verhaal van één van jullie.','De onderzoeker stelt maximaal 10 vragen aan de andere drie. Die doen allemaal alsof het hun verhaal is.','Daarna wijst de onderzoeker op zijn telefoon de eigenaar aan.','Goed: onderzoeker 3 punten · fout: de andere drie ieder 1 punt · van wie de verhalen waren, hoor je pas na alle vier'],
  dice:['Gooi met vijf echte dobbelstenen.','Elke ronde een andere opdracht. Behalve bij "hoogste som" mag je drie keer gooien en dobbelstenen apart leggen.','Vul je eindworp in op je telefoon.','Beste in de opdracht = 1 punt · Yahtzee (vijf gelijk) = altijd 3 punten · 8 rondes'],
- cards:['Vier kaarten liggen gedekt. Voorspel op je telefoon, kaart voor kaart:','1 rood of zwart · 2 hoger of lager · 3 binnen of buiten de eerste twee · 4 welke soort','Fout = je ligt eruit. De laatste overblijver krijgt 1 punt; vallen de laatsten tegelijk af, dan ieder 1 punt · 8 deals'],
+ cards:['Vier kaarten liggen gedekt. Voorspel op je telefoon, kaart voor kaart:','1 rood of zwart · 2 hoger of lager · 3 binnen of buiten de eerste twee · 4 welke soort','Fout = je ligt eruit. De laatste overblijver krijgt 1 punt; vallen de laatsten tegelijk af, dan ieder 1 punt. Iedereen fout bij de eerste kaart = geen punten · 8 deals'],
  taboo:['Eén speler omschrijft een geheim woord in 60 seconden, zonder de verboden woorden te zeggen.','De anderen typen hun gokken op hun telefoon.','Goed geraden: gokker 1 punt én omschrijver 1 punt · iedereen omschrijft twee keer'],
 };
 function rulesList(id){return `<ul class="rules-list">${(GAME_RULES[id]||[]).map(t=>`<li>${html(t)}</li>`).join('')}</ul>`;}
@@ -180,7 +180,8 @@ function introScreen(g){const c=cat(g.category);
 const ANSWER_NL={left:'Links',middle:'Midden',right:'Rechts',before:'Vóór',after:'Vanaf',red:'Rood',black:'Zwart',higher:'Hoger',lower:'Lager',inside:'Binnen',outside:'Buiten',H:'Harten',D:'Ruiten',C:'Klaveren',S:'Schoppen'};
 function roundResults(g){const r=round()||{},pts=r.points||{},gr=r.grades||{};
  return state.players.map(p=>{const id=p.id,x=gr[id];let label='';
-  if(g.category==='classic'||g.category==='quiz'){label=x?String(ANSWER_NL[x.guess]||x.guess):'geen antwoord';if(x?.exact)label+=' · exact!';}
+  if(g.category==='classic')label=x?`vak ${x.guess}`:'geen antwoord';  // letters A–E, never card suits
+  else if(g.category==='quiz'){label=x?String(ANSWER_NL[x.guess]||x.guess):'geen antwoord';if(x?.exact)label+=' · exact!';}
   else if(g.category==='quiplash'){const v=gr.vote_counts?.[id]||0;label=`${v} ${v===1?'stem':'stemmen'}`;}
   else if(g.category==='dice'){label=x?.guess?x.guess.join(' '):'geen worp';if(x?.yahtzee)label+=' · Yahtzee!';}
   else if(g.category==='taboo'){label=id===r.performer?'omschrijver':x?.accepted?'geraden':'niet geraden';}
@@ -194,22 +195,24 @@ function die(n){return `<span class="flat-die" aria-label="${n}">${[1,2,3,4,5,6,
 function diceExample(r){const t=r.target||6,o=[1,2,3,4,5,6].filter(x=>x!==t);
  return {sum:[[6,6,5,4,3],'Voorbeeld: 6+6+5+4+3 = 24'],pairs:[[4,4,4,2,6],'Voorbeeld: drie keer een 4'],target:[[t,t,t,o[0],o[3]],`Voorbeeld: drie keer een ${t}`],straight:[[1,2,3,4,5],'Voorbeeld: 1-2-3-4-5 is een straat van vijf']}[r.rule]||[[1,2,3,4,5],''];}
 function topGame(g){return `<div class="game-head"><p class="eyebrow">${cat(g.category).icon} ${html(cat(g.category).name)}</p>${pill('Vraag '+(g.index+1)+' / '+g.total)}${pill(g.phase==='review'?'Einduitslag':g.phase==='reveal'?'Antwoord':'Speelronde')}</div>`;}
+// Muziek Classic: open cards in year order with lettered slots between them.
+const CLASSIC_LEVEL={easy:['Makkelijk',2,1],medium:['Gemiddeld',3,2],hard:['Moeilijk',4,3]};
+function slotLabels(r){const y=(r.ref||[]).map(c=>c.year);
+ return Array.from({length:y.length+1},(_,i)=>['ABCDE'[i],i===0?`vóór ${y[0]}`:i===y.length?`na ${y[i-1]}`:`${y[i-1]}–${y[i]}`]);}
 function cardsRow(r,phase){if(!r.ref)return '';
- const ended=phase==='reveal'||phase==='review',position=r.correct||'middle';
- const pos=ended?position:'middle';
- const x=position==='left'?[1,2,0]:position==='right'?[0,1,2]:[0,2,1];
- const left=ended?x[0]:0,right=ended?x[1]:2,hidden=ended?x[2]:1;
- const ref=c=>`<div class="song-card-front"><div class="song-disc">♫</div><div><strong>${html(c.artist)}</strong><small>${html(c.title)}</small><span class="song-year">${c.year}</span></div></div>`;
- return `<div class="timeline" data-classic="${ended?'reveal':'answer'}" data-place="${pos}">
- <div class="timeline-card" style="--slot:${left}">${ref(r.ref[0])}</div>
- <div class="timeline-card" style="--slot:${right}">${ref(r.ref[1])}</div>
- <div class="timeline-card mystery" style="--slot:${hidden}"><div class="card-flip ${ended?'revealed':''}"><div class="flip-back"><div class="qr-header">🎵 GEHEIME KAART</div>${r.qr_url?`<img class="music-qr" src="${html(r.qr_url)}" alt="QR-code">`:''}<small>Scan met de officiële app</small></div>
- <div class="flip-front">${r.song?ref(r.song):'<span>?</span>'}</div></div></div></div>`;
+ const ended=phase==='reveal'||phase==='review';
+ const ref=(c,cls='')=>`<div class="song-card-front ${cls}"><div class="song-disc">♫</div><div><strong>${html(c.artist)}</strong><small>${html(c.title)}</small><span class="song-year">${c.year}</span></div></div>`;
+ const slot=l=>`<span class="slot-letter ${ended&&l===r.correct?'correct':''}">${l}</span>`;
+ if(ended&&r.song){const at='ABCDE'.indexOf(r.correct),cards=[...r.ref];
+  return `<div class="classic-row">${cards.map((c,i)=>(i===at?`<div class="classic-card hidden-revealed">${ref(r.song)}</div>`:'')+`<div class="classic-card">${ref(c)}</div>`).join('')}${at===cards.length?`<div class="classic-card hidden-revealed">${ref(r.song)}</div>`:''}</div>
+  <p class="classic-answer">Juist: <b>${html(r.correct)}</b> · ${html(slotLabels(r)[at]?.[1]||'')}</p>`;}
+ return `<div class="classic-row answer">${slot('A')}${r.ref.map((c,i)=>`<div class="classic-card">${ref(c)}</div>${slot('ABCDE'[i+1])}`).join('')}</div>
+ <div class="classic-mystery"><div class="qr-header">🎵 GEHEIME KAART</div>${r.qr_url?`<img class="music-qr" src="${html(r.qr_url)}" alt="QR-code">`:''}<small>Scan met de officiële app</small></div>`;
 }
 function songQuiz(r,phase){const ended=phase==='reveal'||phase==='review';return `<div class="music-spot"><div class="single-card ${ended?'revealed':''}"><div class="flip-back"><div class="qr-header">🎵 GEHEIME KAART</div>${r.qr_url?`<img class="music-qr" src="${html(r.qr_url)}" alt="QR-code">`:''}<small>Scan om te luisteren</small></div><div class="flip-front">${r.song?`<div class="song-disc">♪</div><strong>${html(r.song.artist)}</strong><span>${html(r.song.title)}</span><b>${r.song.year}</b>`:''}</div></div></div>`;}
 function chooseScreen(g){const r=round(),mine=state.me===r.chooser;
  const classic=g.category==='classic';
- const choices=classic?[{v:'easy',label:'⭐ Makkelijk',sub:'1 punt'},{v:'medium',label:'⭐⭐ Gemiddeld',sub:'2 punten'},{v:'hard',label:'🔥 Moeilijk',sub:'4 punten'}]:[
+ const choices=classic?[{v:'easy',label:'⭐ Makkelijk',sub:'2 kaarten · A–C · 1 punt'},{v:'medium',label:'⭐⭐ Gemiddeld',sub:'3 kaarten · A–D · 2 punten'},{v:'hard',label:'🔥 Moeilijk',sub:'4 kaarten · A–E · 3 punten'}]:[
  {v:'60s & 70s',label:'60s & 70s',sub:'1960–1979'},{v:'80s & 90s',label:'80s & 90s',sub:'1980–1999'},
  {v:'00s & 10s',label:'00s & 10s',sub:'2000–2019'},{v:'20s',label:'20s',sub:'2020–heden'}];
  return `<div class="stage-card">${topGame(g)}<h1>${classic?'Kies de moeilijkheid':'Kies je era'}</h1><p><strong>${name(r.chooser)}</strong> mag kiezen. Daarna beantwoordt iedereen dezelfde vraag.</p>
@@ -225,7 +228,7 @@ function faceDownCards(r){return `<div class="playing-cards">${[0,1,2,3].map(i=>
 const CARD_ANSWERS={red:'Rood',black:'Zwart',higher:'Hoger',lower:'Lager',inside:'Binnen',outside:'Buiten',H:'Harten',D:'Ruiten',C:'Klaveren',S:'Schoppen'};
 function stageHint(stage){return ['Rood of zwart?','Is kaart 2 hoger of lager dan kaart 1?','Valt kaart 3 binnen of buiten de eerdere twee waarden?','Welke kaartsoort heeft kaart 4?'][stage];}
 function visibleQuestion(g){const r=round(),catid=g.category;
- if(catid==='classic')return `<h1>Links, midden of rechts?</h1><p>Waar hoort het verborgen nummer in de chronologische volgorde?</p><div class="step-points">${['easy','medium','hard'].includes(r.level)?`<b>${{easy:'Makkelijk · 1 punt',medium:'Gemiddeld · 2 punten',hard:'Moeilijk · 4 punten'}[r.level]}</b>`:''}</div>${cardsRow(r,g.phase)}`;
+ if(catid==='classic'){const L=CLASSIC_LEVEL[r.level]||['',0,0];return `<h1>In welk vak hoort het nummer?</h1><p>Zet het geheime nummer op jaartal tussen de open kaarten.</p><div class="step-points"><b>${L[0]} · ${L[2]} ${L[2]===1?'punt':'punten'}</b></div>${cardsRow(r,g.phase)}`;}
  if(catid==='quiz')return `<h1>${html(quizPrompt(r))}</h1><p>Gekozen era: <b>${html(r.era)}</b> · ${html({artist:'Artiest',title:'Titel',year5:'Jaartal ±5 jaar',year3:'Jaartal ±3 jaar',boundary:'Vóór of vanaf'}[r.question_type])}</p>${songQuiz(r,g.phase)}`;
  if(catid==='quiplash')return `<h1>Quiplash!</h1><blockquote class="big-prompt">${html(r.prompt)}</blockquote>${g.phase==='vote'?`<div class="quip-options">${r.options?.map((o,i)=>`<div class="quip-item"><b>${['A','B','C','D'][i]}</b><span>${html(o.text)}</span></div>`).join('')}</div>`:''}`;
  if(catid==='three')return `<h1>Wie van de 3?</h1><blockquote class="big-prompt">“${html(r.story)}”</blockquote><p><strong>${name(r.investigator)}</strong> is de onderzoeker. Wie van de andere drie heeft dit meegemaakt?</p><div class="question-pips">${Array.from({length:10},(_,i)=>`<span class="${i<r.questions_used?'used':''}">${i+1}</span>`).join('')}</div>
@@ -275,7 +278,7 @@ function phoneGame(g){const r=round(),cid=g.category;
   if(mine&&roundOpen(g))content=`<div class="my-result ${r.alive?.includes(state.me)?'got':''}"><b>${r.alive?.includes(state.me)?'Goed! Door naar de volgende kaart':'Helaas, je ligt eruit'}</b></div>`;
   else content=mine?`<div class="my-result ${mine.pts?'got':''}"><b>${mine.pts?`+${mine.pts} ${mine.pts===1?'punt':'punten'}`:'Geen punten'}</b>${mine.label?`<small>${html(mine.label)}</small>`:''}</div>`:'<div class="waiting">✅ Kijk naar de televisie voor de uitslag.</div>';}
  else if(cid==='classic')content=mine?`<div class="waiting">✅ Antwoord opgeslagen: ${html(r.my_answer)}.</div>`:
- `<div class="choice-grid three">${[['left','← Links'],['middle','↔ Midden'],['right','Rechts →']].map(([v,l])=>`<button class="big-choice" data-act="v2_answer" data-value="${v}">${l}</button>`).join('')}</div>`;
+ `<h2>In welk vak hoort het nummer?</h2><div class="slot-choices">${slotLabels(r).map(([v,l])=>`<button class="big-choice slot-choice" data-act="v2_answer" data-value="${v}"><b>${v}</b><small>${html(l)}</small></button>`).join('')}</div>`;
  else if(cid==='quiz'){
   const typ=r.question_type;const expected=(typ==='artist'||typ==='title')?`<div class="autocomplete-wrap"><input id="quiz-text" class="text-input large-text" autocomplete="off" placeholder="Typ je antwoord..."/><div id="suggestions" class="suggestions"></div></div>`:
    typ==='boundary'?`<div class="choice-grid">${[['before',`Vóór ${r.boundary}`],['after',`Vanaf ${r.boundary}`]].map(([v,l])=>`<button class="big-choice" data-act="v2_answer" data-value="${v}">${l}</button>`).join('')}</div>`:
@@ -400,20 +403,7 @@ function setCountdowns(){document.querySelectorAll('[data-countdown]').forEach(e
  const deadline=state?.show?.grocery?.deadline;
  if(deadline)b.disabled=serverNow()<deadline;
  });}
-function animateClassic(){const el=$('[data-classic="reveal"]');if(!el)return;
- const place=el.dataset.place;
- const cols=[...el.querySelectorAll('.timeline-card')];
- const map=place==='left'?[1,2,0]:place==='right'?[0,1,2]:[0,2,1];
- cols.forEach((c,i)=>c.style.setProperty('--slot',i===0?0:i===1?2:1));
- const flip=el.querySelector('.card-flip');flip?.classList.remove('revealed');
- // setTimeout instead of requestAnimationFrame: rAF is paused in background tabs,
- // which would leave the hidden card stuck in the middle.
- setTimeout(()=>{cols.forEach((c,i)=>c.style.setProperty('--slot',map[i]));
-  setTimeout(()=>flip?.classList.add('revealed'),380);},60);
-}
-function afterRender(){setCountdowns();if(page==='screen'){tvAfterRender();return;}if(state?.show?.mode==='game'&&game()?.phase==='reveal'&&game()?.category==='classic'){
- const marker=`${game().category}-${game().index}-${game().phase}`;
- if(lastReveal!==marker){lastReveal=marker;animateClassic();}}
+function afterRender(){setCountdowns();if(page==='screen'){tvAfterRender();return;}
  if(isPhone && game()?.category==='quiz' && game()?.phase==='answer')initSuggestions();
 }
 function normalizeSearch(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\b(and|en)\b|&/g,' ').replace(/^the\s+/,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}

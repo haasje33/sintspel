@@ -316,11 +316,12 @@ class ShowTests(unittest.TestCase):
         for level in ('easy','medium','hard'):
             c=game.find_classic(self.s,level)
             self.assertIsNotNone(c,level)
-            years=[c['ref'][0]['year'],c['year'],c['ref'][1]['year']]
-            self.assertEqual(len(set(years)),3)
+            years=[c['year']]+[x['year'] for x in c['ref']]
+            self.assertEqual(len(c['ref']),game.CLASSIC_CARDS[level])
+            self.assertEqual(len(set(years)),len(years))
         self.a('v2_choose',value='medium')
         r=g['rounds'][0]
-        self.assertIn(r['correct'],('left','middle','right'))
+        self.assertIn(r['correct'],('A','B','C','D'))
         self.assertNotIn('song',game.view(self.s)['game']['current'])
 
     def test_quiplash_tie_gives_each_winner_one_gift(self):
@@ -346,7 +347,7 @@ class ShowTests(unittest.TestCase):
         g=self.start('cards');r=g['rounds'][0]
         for pid in game.player_ids(self.s):self.p(pid,'v2_answer','red')
         self.a('v2_reveal')
-        if r.get('deal_winners'):
+        if r.get('deal_finished'):
             self.assertEqual(g['phase'],'reveal')
         else:
             self.a('v2_next')
@@ -492,16 +493,34 @@ class RuleChangeTests(unittest.TestCase):
         self.assertNotIn('pong',self.s['show2']['bag'])
         self.assertEqual(self.s['show2']['regular_completed'],0)
 
-    def test_classic_hard_is_tight(self):
-        for _ in range(40):
-            r=game.find_classic(self.s,'hard')
-            self.assertIsNotNone(r)
-            years=[r['year']]+[c['year'] for c in r['ref']]
-            close=min(abs(r['year']-c['year']) for c in r['ref'])
-            self.assertTrue(1<=close<=3 and max(years)-min(years)<=12,years)
-            r=game.find_classic(self.s,'medium')
-            close=min(abs(r['year']-c['year']) for c in r['ref'])
-            self.assertTrue(4<=close<=8,r)
+    def test_classic_levels_add_open_cards(self):
+        import collections
+        for level,n,points in [('easy',2,1),('medium',3,2),('hard',4,3)]:
+            seen=collections.Counter()
+            for _ in range(150):
+                self.s['show2']['used_hidden']=[]
+                r=game.find_classic(self.s,level)
+                years=[r['year']]+[c['year'] for c in r['ref']]
+                self.assertEqual(len(r['ref']),n)
+                self.assertEqual([c['year'] for c in r['ref']],sorted(c['year'] for c in r['ref']))
+                self.assertTrue(4<=min(abs(r['year']-c['year']) for c in r['ref'])<=8)
+                self.assertLessEqual(max(years)-min(years),game.CLASSIC_SPAN[n])
+                slot=sum(c['year']<r['year'] for c in r['ref'])
+                self.assertEqual(r['correct'],'ABCDE'[slot])
+                seen[r['correct']]+=1
+            self.assertEqual(set(seen),set('ABCDE'[:n+1]))           # every slot occurs
+            self.assertLess(max(seen.values()),150*0.55)              # no letter dominates
+            self.assertEqual(game.DIFFICULTY[level],points)
+
+    def test_classic_answer_letters_and_points(self):
+        self.a('v2_direct',category='classic');self.a('v2_begin');self.a('v2_choose',value='hard')
+        g=self.s['show2']['game'];r=g['rounds'][0]
+        with self.assertRaises(ValueError):game.submit(self.s,{'action':'v2_answer','value':'F'},'p1',self.save)
+        game.submit(self.s,{'action':'v2_answer','value':r['correct']},'p1',self.save)
+        wrong=next(x for x in 'ABCDE' if x!=r['correct'])
+        game.submit(self.s,{'action':'v2_answer','value':wrong},'p2',self.save)
+        self.a('v2_reveal')
+        self.assertEqual(r['points'],{'p1':3,'p2':0,'p3':0,'p4':0})
 
     def test_grocery_singular_and_plural_match(self):
         for guess,item in [('appel','appels'),('banaan','bananen'),('tomaat','tomaten'),('ei','eieren'),
@@ -607,9 +626,10 @@ class CardDuelTests(unittest.TestCase):
         self.assertEqual(sorted(r['deal_winners']),['p1','p2'])
         self.assertEqual(self.g['scores'],{'p1':1,'p2':1,'p3':0,'p4':0})
 
-    def test_everyone_wrong_at_the_first_card_all_share(self):
+    def test_everyone_wrong_at_the_first_card_scores_nothing(self):
         r=self.answer({pid:False for pid in game.player_ids(self.s)})
-        self.assertEqual(sorted(r['deal_winners']),game.player_ids(self.s))
+        self.assertTrue(r['deal_finished']);self.assertEqual(r['deal_winners'],[])
+        self.assertEqual(sum(self.g['scores'].values()),0)
 
     def test_a_missing_answer_counts_as_out(self):
         r=self.answer({'p1':True,'p2':True,'p3':True})                 # p4's phone is silent

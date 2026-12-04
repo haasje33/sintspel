@@ -35,15 +35,14 @@ SHORT_ERAS = {'20s'}
 TYPES = ['artist','title','year5','year3','boundary']
 QUIZ_TYPES = {'artist':'Artiest','title':'Titel','year5':'Jaartal ±5 jaar',
               'year3':'Jaartal ±3 jaar','boundary':'Vóór of vanaf het referentiejaar'}
-DIFFICULTY = {'easy':1,'medium':2,'hard':4}
-# Muziek Classic: `close` is the smallest gap in years between the hidden song
-# and a reference card; `span` covers all three cards. Hard keeps all three
-# within a dozen years, so the middle slot is narrow too.
-CLASSIC_LEVELS = {
-    'easy':lambda close,span:close>=10,
-    'medium':lambda close,span:4<=close<=8 and span<=25,
-    'hard':lambda close,span:1<=close<=3 and span<=12,
-}
+DIFFICULTY = {'easy':1,'medium':2,'hard':3}
+# Muziek Classic: the level sets how many open reference cards there are, so
+# how many slots (A, B, C, …) the hidden song can go into: 2 → A–C, 3 → A–D,
+# 4 → A–E. On every level the hidden song is 4–8 years from the nearest open
+# card and all cards lie within a limited span, as on the former 'medium'.
+CLASSIC_CARDS = {'easy':2,'medium':3,'hard':4}
+CLASSIC_SPAN = {2:25,3:34,4:42}
+SLOTS = 'ABCDE'
 DICE_RULES = [('sum','Hoogste som — één worp'),
               ('pairs','Meeste gelijke dobbelstenen'),
               ('target','Meeste dobbelstenen met het gevraagde cijfer'),
@@ -267,40 +266,39 @@ def choose_hidden(s,cards):
 
 
 def find_classic(s,level,select=True):
-    """Pick a hidden card and two reference cards for Muziek Classic.
+    """Pick a hidden card plus 2–4 open reference cards for Muziek Classic.
 
-    The correct answer (left, middle or right) is drawn first, uniformly, and
-    only triples with that answer are accepted. Without this, 'middle' came up
-    in 40-45% of medium/hard rounds, which players quickly notice.
+    The correct slot is drawn first, uniformly, and only matching card sets are
+    accepted, so every letter is equally likely to be the right answer.
     """
     cards=s.get('hitster_cards',[])
-    if len(cards)<3:return None
+    n=CLASSIC_CARDS.get(level)
+    if not n or len(cards)<n+1:return None
     sh=ensure(s)
     unseen=[c for c in cards if c['id'] not in sh['used_hidden']]
     if not unseen:unseen=cards
-    targets=RNG.sample(['left','middle','right'],3)  # preferred answer first, then fallbacks
+    targets=RNG.sample(range(n+1),n+1)  # preferred slot first, then fallbacks
     found={t:[] for t in targets}
-    # Rejection sampling is more efficient than all O(N^3) triples for 100+ cards.
-    for _ in range(6000):
+    # Rejection sampling is more efficient than enumerating all card sets.
+    for _ in range(8000):
         h=RNG.choice(unseen)
-        r=RNG.sample([c for c in cards if c['id']!=h['id']],2)
-        years=sorted([h['year'],r[0]['year'],r[1]['year']])
-        if len(set(years))<3:continue
-        close=min(abs(h['year']-r[0]['year']),abs(h['year']-r[1]['year']))
-        span=years[2]-years[0]
-        if not CLASSIC_LEVELS[level](close,span):continue
-        pos=['left','middle','right'][sum(c['year']<h['year'] for c in r)]
-        found[pos].append((h,r))
-        if len(found[targets[0]])>=12:break
+        refs=RNG.sample([c for c in cards if c['id']!=h['id']],n)
+        years=[h['year']]+[c['year'] for c in refs]
+        if len(set(years))<n+1:continue
+        close=min(abs(h['year']-c['year']) for c in refs)
+        if not (4<=close<=8 and max(years)-min(years)<=CLASSIC_SPAN[n]):continue
+        slot=sum(c['year']<h['year'] for c in refs)
+        found[slot].append((h,refs))
+        if len(found[targets[0]])>=10:break
     chosen=next((found[t] for t in targets if found[t]),None)
     if not chosen:return None
     if not select:return True
-    h,r=RNG.choice(chosen)
-    ref=sorted(r,key=lambda c:c['year'])
-    pos=['left','middle','right'][sum(c['year']<h['year'] for c in ref)]
+    h,refs=RNG.choice(chosen)
+    ref=sorted(refs,key=lambda c:c['year'])
+    slot=sum(c['year']<h['year'] for c in ref)
     if h['id'] not in sh['used_hidden']:sh['used_hidden'].append(h['id'])
     return {'hidden_id':h['id'],'ref':[{'id':c['id'],'title':c['title'],'artist':c['artist'],'year':c['year']} for c in ref],
-            'correct':pos,'year':h['year'],'artist':h['artist'],'title':h['title'],'level':level,
+            'correct':SLOTS[slot],'year':h['year'],'artist':h['artist'],'title':h['title'],'level':level,
             'answer':{},'grades':{},'points':{},'revealed':False}
 
 
@@ -761,7 +759,9 @@ def admin(s,payload,save):
             if not yes or len(yes)==1 or stage==3:
                 # When everyone still playing answered wrongly, all share
                 # the win. Absent players must never count as winners.
-                r['deal_winners']=(yes if yes else before if len(r['answer'])==len(before) else [])
+                # Everyone wrong at a later card: the last survivors share the
+                # point. Everyone wrong at the very first card: nobody scores.
+                r['deal_winners']=(yes if yes else before if stage>0 and len(r['answer'])==len(before) else [])
                 r['deal_finished']=True
                 award_round(s)
             r['alive']=yes
@@ -962,7 +962,7 @@ def submit(s,payload,pid,save):
         if pid in r['answer']:raise ValueError('Je hebt al geantwoord.')
         value=payload.get('value')
         if cat=='classic':
-            if value not in ('left','middle','right'):raise ValueError('Kies links, midden of rechts.')
+            if value not in SLOTS[:len(r.get('ref',[]))+1]:raise ValueError('Kies een van de letters.')
         if cat=='quiz':
             typ=r['question_type']
             if typ=='boundary':
