@@ -184,6 +184,17 @@ def ensure(s):
     sh.setdefault('disabled_games',[])
     sh.setdefault('used_stories',{})
     sh.setdefault('finish_requested',False)
+    # Classic rounds saved by the previous version used left/middle/right with
+    # two open cards; that maps exactly onto slots A/B/C.
+    old={'left':'A','middle':'B','right':'C'}
+    game=sh.get('game') or {}
+    if game.get('category')=='classic':
+        for r in game.get('rounds') or []:
+            if isinstance(r.get('correct'),str) and r['correct'] in old:r['correct']=old[r['correct']]
+            for k,v in list((r.get('answer') or {}).items()):
+                if isinstance(v,str) and v in old:r['answer'][k]=old[v]
+            for gr in (r.get('grades') or {}).values():
+                if isinstance(gr,dict) and isinstance(gr.get('guess'),str) and gr['guess'] in old:gr['guess']=old[gr['guess']]
     for old in ('last_gift','gifts_given'):sh.pop(old,None)  # retired gift bookkeeping
     if sh.get('gift') and 'winner_index' in sh['gift']:
         sh['gift']={k:sh['gift'][k] for k in ('winners','category','scores') if k in sh['gift']}
