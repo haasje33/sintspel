@@ -61,6 +61,8 @@ def main():
             api('/api/submit',{'action':'v2_story','token':resp['token'],'value':'Een verrassend familieverhaal van '+p['id']})
         ad('v2_start')
         ad('v2_direct',category='dice')
+        assert get()['show']['game']['phase']=='intro'
+        ad('v2_begin')
         assert get()['show']['game']['category']=='dice'
         for i,pid in enumerate(tokens):
             api('/api/submit',{'action':'v2_answer','token':tokens[pid],'value':[i+1,2,3,4,5]})

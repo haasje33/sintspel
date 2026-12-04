@@ -721,4 +721,19 @@ class Round22Tests(unittest.TestCase):
         self.assertEqual(types,{'artist','title','boundary'})
         self.assertEqual(game.make_quiz_round(self.s,'20s')['boundary'],2021)
 
+
+class UpgradeTests(unittest.TestCase):
+    def test_classic_round_from_previous_version_is_converted(self):
+        s=fixture();save=lambda:None
+        game.admin(s,{'action':'v2_start'},save)
+        game.admin(s,{'action':'v2_direct','category':'classic'},save)
+        game.admin(s,{'action':'v2_begin'},save)
+        game.admin(s,{'action':'v2_choose','value':'easy'},save)
+        r=s['show2']['game']['rounds'][0]
+        r['correct']={'A':'left','B':'middle','C':'right'}[r['correct']];r['answer']={'p1':r['correct'],'p2':'middle'}
+        game.ensure(s)
+        self.assertIn(r['correct'],'ABC');self.assertEqual(r['answer']['p2'],'B')
+        game.admin(s,{'action':'v2_reveal'},save)
+        self.assertEqual(r['points']['p1'],1)
+
 if __name__=='__main__':unittest.main()
