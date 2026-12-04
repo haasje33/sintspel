@@ -28,7 +28,10 @@ GAMES = [
 PONG_THROWS = 3  # Fixed throws per player; hits are not tracked by the app.
 GAME_IDS = {g['id'] for g in GAMES}
 ERAS = [('60s & 70s',1960,1979,1970),('80s & 90s',1980,1999,1990),
-        ('00s & 10s',2000,2019,2010),('20s',2020,2029,None)]
+        ('00s & 10s',2000,2019,2010),('20s',2020,2029,2021)]
+# Year-range questions are meaningless when an era spans only a few years
+# (the 20s cards are 2020–2022: ±3/±5 would always be right).
+SHORT_ERAS = {'20s'}
 TYPES = ['artist','title','year5','year3','boundary']
 QUIZ_TYPES = {'artist':'Artiest','title':'Titel','year5':'Jaartal ±5 jaar',
               'year3':'Jaartal ±3 jaar','boundary':'Vóór of vanaf het referentiejaar'}
@@ -312,7 +315,9 @@ def make_quiz_round(s,era_name):
     if not cards:return None
     h=choose_hidden(s,cards)
     era=next(e for e in ERAS if e[0]==era_name)
-    typ=RNG.choice([t for t in TYPES if t!='boundary' or era[3] is not None])
+    options=[t for t in TYPES if t!='boundary' or era[3] is not None]
+    if era_name in SHORT_ERAS:options=[t for t in options if not t.startswith('year')]
+    typ=RNG.choice(options)
     return {'hidden_id':h['id'],'era':era_name,'question_type':typ,'year':h['year'],
             'artist':h['artist'],'title':h['title'],'boundary':era[3],
             'answer':{},'grades':{},'points':{},'revealed':False}
@@ -357,6 +362,10 @@ def make_round(s,cat,i=0,game=None):
     raise ValueError('Onbekende spelsoort')
 
 
+def first_phase(category):
+    return 'choose' if category in ('classic','quiz') else 'play' if category=='pong' else 'answer'
+
+
 def random_pairs(ids):
     """Each player investigates once; story owners form a random derangement.
 
@@ -385,7 +394,8 @@ def make_game(s,category):
         raise ValueError('Importeer eerst muziekkaarten om dit spel te starten.')
     if category=='classic' and len(s.get('hitster_cards',[]))<3:
         raise ValueError('Voor Muziek Classic zijn minstens drie muziekkaarten nodig.')
-    game={'category':category,'phase':'choose' if category in ('classic','quiz') else 'play' if category=='pong' else 'answer',
+    # Every minigame opens with a rules screen ('intro'); the host then starts it.
+    game={'category':category,'phase':'play' if category=='pong' else 'intro',
           'round_index':0,'total':8 if category in ('classic','quiz','dice','cards','taboo') else 1 if category=='pong' else 4,
           'rounds':[],'scores':{pid:0 for pid in player_ids(s)},'started_at':time.time(),
           'turn_start':sh['category_turn'],'pre_used':sh['used_hidden'][:]}
@@ -430,8 +440,9 @@ def award_round(s):
                 try:correct=abs(int(ans)-r['year']) <= (5 if typ=='year5' else 3)
                 except (ValueError,TypeError):correct=False
             else:correct=str(ans)==('before' if r['year']<r['boundary'] else 'after')
-            grades[pid]={'guess':ans,'accepted':correct,'auto':correct}
-            if correct:pts[pid]=1
+            exact=typ.startswith('year') and correct and int(ans)==r['year']
+            grades[pid]={'guess':ans,'accepted':correct,'auto':correct,'exact':exact}
+            if correct:pts[pid]=2 if exact else 1  # exact year: bonus point
     elif cat=='quiplash':
         tally={pid:0 for pid in ids}
         for pid,target in r['votes'].items():
@@ -706,6 +717,11 @@ def admin(s,payload,save):
         if r['questions_used']>=10:raise ValueError('De tien vragen zijn gebruikt.')
         r['questions_used']+=1
         return done({'count':r['questions_used']})
+    if act=='v2_begin':
+        g,r=current(sh)
+        if sh['mode']!='game' or not g or g['phase']!='intro':raise ValueError('Het spel is al begonnen.')
+        g['phase']=first_phase(g['category'])
+        return done({'phase':g['phase']})
     if act=='v2_pong_finish':
         g,r=current(sh)
         if sh['mode']!='game' or g['category']!='pong':raise ValueError('Geen Pepernotenpong bezig.')
@@ -765,7 +781,7 @@ def admin(s,payload,save):
         accepted=bool(payload.get('accepted'))
         grade=target['grades'][pid]
         grade['accepted']=accepted;grade['manual']=accepted
-        target['points'][pid]= (DIFFICULTY[target['level']] if g['category']=='classic' else 1) if accepted else 0
+        target['points'][pid]= ((DIFFICULTY[target['level']] if g['category']=='classic' else 1)+int(bool(grade.get('exact')))) if accepted else 0
         if g['category']=='taboo':
             performer=target['performer']
             target['points'][performer]=int(any(target['grades'].get(p,{}).get('accepted') for p in player_ids(s) if p!=performer))
@@ -1029,7 +1045,8 @@ def masked_round(s,g,r,is_admin,pid):
         if cat=='three' and pid==r.get('investigator') and r.get('guess'):out['guess']=r['guess']
     if cat=='three' and phase=='review':out['owner']=r['owner'];out['guess']=r.get('guess')
     if r.get('revealed') and (cat!='three' or phase=='review'):
-        out['grades']=copy.deepcopy(r.get('grades',{})) if is_admin else {pid:r.get('grades',{}).get(pid)} if pid else {}
+        # After the reveal every answer and point is public, so the TV can show who scored what.
+        out['grades']=copy.deepcopy(r.get('grades',{}))
         out['points']=copy.deepcopy(r.get('points',{}))
     return out
 

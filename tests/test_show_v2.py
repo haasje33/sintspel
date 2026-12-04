@@ -29,6 +29,7 @@ class ShowTests(unittest.TestCase):
         return game.submit(self.s,{'action':action,'value':value},pid,self.save)
     def start(self,category):
         self.a('v2_direct',category=category)
+        self.a('v2_begin')  # leave the rules screen
         return self.s['show2']['game']
     def complete_gift(self):
         if self.s['show2']['mode']=='gift':self.a('v2_gift_done')
@@ -528,6 +529,7 @@ class RuleChangeTests(unittest.TestCase):
 
     def test_tv_sees_grocery_scores_and_taboo_attempts(self):
         self.a('v2_direct',category='taboo')
+        self.a('v2_begin')  # leave the rules screen
         r=self.s['show2']['game']['rounds'][0]
         self.p(r['performer'],'v2_start_timer')
         guesser=next(p for p in game.player_ids(self.s) if p!=r['performer'])
@@ -543,6 +545,7 @@ class CardDuelTests(unittest.TestCase):
         self.s=fixture();self.save=lambda:None
         game.admin(self.s,{'action':'v2_start'},self.save)
         game.admin(self.s,{'action':'v2_direct','category':'cards'},self.save)
+        game.admin(self.s,{'action':'v2_begin'},self.save)
         self.g=self.s['show2']['game']
     def a(self,action,**kw):return game.admin(self.s,{'action':action,**kw},self.save)
     def p(self,pid,value):return game.submit(self.s,{'action':'v2_answer','value':value},pid,self.save)
@@ -642,6 +645,7 @@ class TabooGuessTests(unittest.TestCase):
         self.s=fixture();self.save=lambda:None
         game.admin(self.s,{'action':'v2_start'},self.save)
         game.admin(self.s,{'action':'v2_direct','category':'taboo'},self.save)
+        game.admin(self.s,{'action':'v2_begin'},self.save)
         self.r=self.s['show2']['game']['rounds'][0]
         game.submit(self.s,{'action':'v2_start_timer'},self.r['performer'],self.save)
         self.guesser=next(p for p in game.player_ids(self.s) if p!=self.r['performer'])
@@ -655,5 +659,46 @@ class TabooGuessTests(unittest.TestCase):
         with self.assertRaises(ValueError):self.guess('nog een gok')
         self.assertEqual(len(self.r['attempts'][self.guesser]),2)
         self.assertNotIn('my_correct',game.view(self.s)['game']['current'])   # TV gets no per-player flag
+
+
+class Round22Tests(unittest.TestCase):
+    """Rules screen, quiz bonus for the exact year, short 20s era."""
+    def setUp(self):
+        self.s=fixture();self.save=lambda:None
+        game.admin(self.s,{'action':'v2_start'},self.save)
+    def a(self,action,**kw):return game.admin(self.s,{'action':action,**kw},self.save)
+
+    def test_every_game_starts_with_a_rules_screen(self):
+        for cat in ['classic','quiz','quiplash','three','dice','cards','taboo']:
+            self.a('v2_direct',category=cat)
+            g=self.s['show2']['game'];self.assertEqual(g['phase'],'intro')
+            with self.assertRaises(ValueError):game.submit(self.s,{'action':'v2_answer','value':'left'},'p1',self.save)
+            self.a('v2_begin')
+            self.assertEqual(g['phase'],'choose' if cat in ('classic','quiz') else 'answer')
+            with self.assertRaises(ValueError):self.a('v2_begin')
+            self.a('v2_cancel')
+        self.a('v2_direct',category='pong')
+        self.assertEqual(self.s['show2']['game']['phase'],'play')   # the intermezzo is its own rules screen
+
+    def test_exact_year_earns_a_bonus_point(self):
+        self.a('v2_direct',category='quiz');self.a('v2_begin');self.a('v2_choose',value='80s & 90s')
+        g=self.s['show2']['game'];r=g['rounds'][0]
+        r['question_type']='year5'
+        for pid,v in [('p1',r['year']),('p2',r['year']+3),('p3',r['year']+9)]:
+            game.submit(self.s,{'action':'v2_answer','value':str(v)},pid,self.save)
+        self.a('v2_reveal')
+        self.assertEqual(r['points'],{'p1':2,'p2':1,'p3':0,'p4':0})
+        self.assertTrue(r['grades']['p1']['exact'])
+        tv=game.view(self.s)['game']['current']
+        self.assertEqual(tv['points']['p1'],2);self.assertIn('p2',tv['grades'])   # public after the reveal
+
+    def test_twenties_never_ask_for_a_year_range(self):
+        cards=[c for c in self.s['hitster_cards']]
+        for i,c in enumerate(cards[:12]):c['year']=2020+i%3
+        types=set()
+        for _ in range(300):
+            r=game.make_quiz_round(self.s,'20s');types.add(r['question_type'])
+        self.assertEqual(types,{'artist','title','boundary'})
+        self.assertEqual(game.make_quiz_round(self.s,'20s')['boundary'],2021)
 
 if __name__=='__main__':unittest.main()

@@ -224,3 +224,32 @@ html.tv-display .tv-pcard-frame.playing-card{width:405px;height:605px;aspect-rat
 .tv-well p{margin:0;font-size:56px;font-weight:700;color:var(--tv-cream);max-width:1800px}
 .tv-legacy{overflow:auto}
 @media (prefers-reduced-motion:reduce){.tv-song.slide,.tv-flip.flip-late .tv-flip-inner{animation-duration:.01s;animation-delay:0s}.tv-wheel-rot.spin{animation-duration:.01s}.tv-wheel-result{animation-delay:0s}.tv-alarm-wash,.tv-flare,.tv-rim,.tv-siren{animation:none}.tv-qwheel-rot.spin{animation-duration:.01s}.tv-song,.tv-flip .tv-flip-inner{transition:none}}
+
+/* ---- Sintspel 2.2: rules screen, points per round, flat dice ---- */
+.tv-intro{left:300px;top:360px;width:1960px;height:760px;display:flex;flex-direction:column;justify-content:center;gap:34px;
+ background:rgba(21,21,40,.88);border:6px solid var(--tv-gold);border-radius:46px;padding:40px 80px;box-shadow:0 16px 30px rgba(0,0,0,.32)}
+.tv-intro p{margin:0;font-size:54px;font-weight:700;line-height:1.25;color:var(--tv-cream);padding-left:64px;position:relative}
+.tv-intro p::before{content:"";position:absolute;left:8px;top:.45em;width:26px;height:26px;border-radius:50%;background:var(--tv-gold)}
+.tv-intro p:last-child{color:var(--tv-gold)}
+.tv-intro-foot{left:560px;width:1440px;top:1160px;text-align:center;font-size:44px;font-weight:700;color:var(--tv-lightgold)}
+.tv-points{left:715px;top:1228px;width:1170px;display:flex;justify-content:center;gap:16px}
+.tv-pt{flex:1;min-width:0;height:150px;background:#130b25;border:4px solid var(--c);border-radius:24px;box-shadow:0 14px 26px rgba(0,0,0,.45);
+ display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:0 10px;opacity:.78}
+.tv-pt.got{opacity:1;box-shadow:0 0 30px var(--c)}
+.tv-pt b{font-size:34px;color:var(--tv-cream);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-pt small{font-size:25px;font-weight:700;color:var(--tv-lightgold);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-pt em{font-style:normal;font-size:46px;color:#8f8aa3}
+.tv-pt.got em{color:var(--tv-gold)}
+.tv-question-sub{left:560px;width:1440px;top:470px;text-align:center;font-size:44px;font-weight:700;color:var(--tv-gold)}
+.tv-frame .flat-die{width:190px;height:190px;padding:28px;gap:12px;border-radius:38px;box-shadow:inset 0 -10px 0 #e0cfae,0 18px 30px rgba(0,0,0,.4)}
+.tv-dice-example{left:0;top:590px;width:2560px;display:flex;justify-content:center;gap:56px}
+.tv-dice-cap{left:560px;width:1440px;top:830px;text-align:center;font-size:48px;font-weight:700;color:var(--tv-lightgold)}
+.tv-dice-action{left:455px;top:960px;width:1670px;text-align:center;font-size:108px;color:var(--tv-cream)}
+.tv-dice-rolls{left:230px;top:560px;width:2100px;display:grid;grid-template-columns:1fr 1fr;gap:36px 60px}
+.tv-dice-rolls .roll{background:#130b25;border:5px solid var(--c);border-radius:28px;padding:22px 30px;display:grid;grid-template-columns:1fr auto;grid-template-areas:"name pts" "dice dice";gap:14px 20px;opacity:.8}
+.tv-dice-rolls .roll.got{opacity:1;box-shadow:0 0 30px var(--c)}
+.tv-dice-rolls b{grid-area:name;font-size:48px;color:var(--tv-cream)}
+.tv-dice-rolls em{grid-area:pts;font-style:normal;font-size:54px;color:var(--tv-gold)}
+.tv-dice-rolls .dice{grid-area:dice;display:flex;gap:18px}
+.tv-dice-rolls .flat-die{width:120px;height:120px;padding:18px;gap:8px;border-radius:24px}
+.tv-dice-rolls .dice>i{font-style:normal;font-size:40px;color:#8f8aa3}
